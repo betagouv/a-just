@@ -820,7 +820,10 @@ export default (sequelizeInstance, Model) => {
       return latest
     }
 
-    // Une ligne par contentieux. Sur chaque juridiction, la valeur ajustée prime sur la valeur logiciel.
+    // Une ligne par contentieux. Sur chaque juridiction, la valeur ajustée prime sur la valeur logiciel,
+    // sauf pour une seule juridiction où l'on conserve la valeur ajustée telle quelle.
+    const singleBackup = HrBackupIds.length === 1
+
     return [...byContentieux.entries()].map(([contentieuxId, rows]) => {
       const ids = rows.map((row) => row.id)
       let updatedBy = null
@@ -838,12 +841,12 @@ export default (sequelizeInstance, Model) => {
         id: ids[0],
         ids,
         periode: rows[0].periode,
-        entrees: sumByOrNull(rows, ['entrees', 'originalEntrees']),
-        originalEntrees: sumByOrNull(rows, ['originalEntrees']),
-        sorties: sumByOrNull(rows, ['sorties', 'originalSorties']),
-        originalSorties: sumByOrNull(rows, ['originalSorties']),
-        stock: sumByOrNull(rows, ['stock', 'originalStock']),
-        originalStock: sumByOrNull(rows, ['originalStock']),
+        entrees: sumByOrNull(rows, singleBackup ? 'entrees' : ['entrees', 'originalEntrees']),
+        originalEntrees: sumByOrNull(rows, 'originalEntrees'),
+        sorties: sumByOrNull(rows, singleBackup ? 'sorties' : ['sorties', 'originalSorties']),
+        originalSorties: sumByOrNull(rows, 'originalSorties'),
+        stock: sumByOrNull(rows, singleBackup ? 'stock' : ['stock', 'originalStock']),
+        originalStock: sumByOrNull(rows, 'originalStock'),
         contentieux: {
           id: contentieuxId,
           label: rows[0]['ContentieuxReferentiel.label'],
