@@ -2,7 +2,6 @@ import { Component, HostBinding, Input, OnChanges, OnDestroy, inject } from '@an
 import { dataInterface } from '../select/select.component'
 import { Router } from '@angular/router'
 import { MainClass } from '../../libs/main-class'
-import { CommonModule } from '@angular/common'
 import { BackupInterface } from '../../interfaces/backup'
 import { ContentieuxOptionsService } from '../../services/contentieux-options/contentieux-options.service'
 import { UserService } from '../../services/user/user.service'
@@ -14,7 +13,6 @@ import { UserService } from '../../services/user/user.service'
 @Component({
   selector: 'aj-options-backup-panel',
   standalone: true,
-  imports: [CommonModule],
   templateUrl: './options-backup-panel.component.html',
   styleUrls: ['./options-backup-panel.component.scss'],
 })

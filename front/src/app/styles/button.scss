@@ -63,7 +63,7 @@ button {
     color: utils.$colors-white;
     background-color: utils.$colors-cbluedark;
 
-    &:hover {
+    &:where(:enabled):hover {
       background-color: utils.$colors-cblue;
     }
   }
@@ -87,7 +87,7 @@ button {
       border: 1px solid utils.$colors-primary;
       background-color: transparent;
 
-      &:hover {
+      &:where(:enabled):hover {
         background-color: utils.$colors-bgBlueTag;
       }
     }
