@@ -1,4 +1,4 @@
-import { cloneDeep, groupBy, isNumber, last, orderBy, sortBy, sumBy, toUpper, uniqBy } from 'lodash'
+import { cloneDeep, isNumber, orderBy, sortBy, sumBy, toUpper, uniqBy } from 'lodash'
 import { ABSENTEISME_LABELS, CET_LABEL, DELEGATION_TJ, INDISPO_L3 } from '../constants/referentiel'
 import { findSituation, generateHRIndexes } from './human-resource'
 import { getHRVentilation, getHRVentilationOld } from '../utils/calculator'
@@ -1302,62 +1302,168 @@ export function _createIdMap(items, getIdFn) {
 }
 
 /**
- * Calcule la somme d'un champ et retourne "-" si toutes les valeurs sont null et que le résultat est 0
- * @param {Array} items - Liste d'items
- * @param {string} field - Nom du champ à sommer
- * @returns {number|string} Somme ou "-" si toutes les valeurs sont null et résultat 0
+ * Valeur affichée sur l'écran d'activité : l'ajustement s'il existe, sinon le logiciel.
+ * @param {Object} row
+ * @param {string} adjustedField
+ * @param {string} originalField
+ * @returns {number|null}
  */
-function _sumWithNullCheck(items, field) {
-  const allNull = items.every((item) => item[field] == null)
-  const result = sumBy(items, field)
-  return allNull && result === 0 ? '-' : result
+function _displayedActivityValue(row, adjustedField, originalField) {
+  const adjusted = row?.[adjustedField]
+  if (adjusted != null && adjusted !== '-') return Number(adjusted)
+  const original = row?.[originalField]
+  if (original != null && original !== '-') return Number(original)
+  return null
 }
 
 /**
- * Construit sumTab dans l'ordre des référentiels
+ * Somme d'un champ déjà résolu. Les null sont ignorés.
+ * Le total parent est plancher à 0, comme sur l'écran d'activité.
+ * @param {Array} items
+ * @param {string} field
+ * @param {boolean} floor
+ * @returns {number|null}
+ */
+function _sumActivityField(items, field, floor = false) {
+  let total = null
+  for (const item of items || []) {
+    const value = item?.[field]
+    if (value == null || value === '-' || Number.isNaN(Number(value))) continue
+    total = (total ?? 0) + Number(value)
+  }
+  if (total == null) return null
+  return floor && total < 0 ? 0 : total
+}
+
+function _periodeTime(periode) {
+  if (periode == null) return -Infinity
+  const time = new Date(periode).getTime()
+  return Number.isNaN(time) ? Number(periode) || -Infinity : time
+}
+
+function _latestActivity(rows) {
+  let latest = null
+  let latestTime = -Infinity
+  for (const row of rows || []) {
+    const time = _periodeTime(row.periode)
+    if (time >= latestTime) {
+      latest = row
+      latestTime = time
+    }
+  }
+  return latest
+}
+
+/**
+ * Reprend la valeur montrée à l'écran pour chaque mois.
+ * @param {Object} activity
+ * @returns {Object}
+ */
+function _normalizeActivity(activity) {
+  return {
+    periode: activity.periode,
+    entrees: _displayedActivityValue(activity, 'entrees', 'originalEntrees'),
+    originalEntrees: _displayedActivityValue(activity, 'originalEntrees', 'originalEntrees'),
+    sorties: _displayedActivityValue(activity, 'sorties', 'originalSorties'),
+    originalSorties: _displayedActivityValue(activity, 'originalSorties', 'originalSorties'),
+    stock: _displayedActivityValue(activity, 'stock', 'originalStock'),
+    originalStock: _displayedActivityValue(activity, 'originalStock', 'originalStock'),
+  }
+}
+
+function _activitiesByContentieux(activities) {
+  const map = new Map()
+  for (const activity of activities || []) {
+    const id = _getItemId(activity)
+    if (id == null) continue
+    const key = Number(id)
+    const normalized = _normalizeActivity(activity)
+    const bucket = map.get(key)
+    if (bucket) bucket.push(normalized)
+    else map.set(key, [normalized])
+  }
+  return map
+}
+
+/**
+ * Total d'un contentieux parent pour un mois : uniquement les enfants « Compter ».
+ * @param {Object} parent
+ * @param {Map} byContentieux
+ * @returns {Array}
+ */
+function _parentMonthRows(parent, byContentieux) {
+  const counted = (parent.childrens || []).filter((child) => child.compter === true)
+  const byPeriode = new Map()
+
+  for (const child of counted) {
+    for (const row of byContentieux.get(Number(child.id)) || []) {
+      const time = _periodeTime(row.periode)
+      const bucket = byPeriode.get(time)
+      if (bucket) bucket.push(row)
+      else byPeriode.set(time, [row])
+    }
+  }
+
+  return [...byPeriode.entries()]
+    .sort((left, right) => left[0] - right[0])
+    .map(([, childRows]) => ({
+      periode: childRows[0].periode,
+      entrees: _sumActivityField(childRows, 'entrees', true),
+      originalEntrees: _sumActivityField(childRows, 'originalEntrees', true),
+      sorties: _sumActivityField(childRows, 'sorties', true),
+      originalSorties: _sumActivityField(childRows, 'originalSorties', true),
+      stock: _sumActivityField(childRows, 'stock', true),
+      originalStock: _sumActivityField(childRows, 'originalStock', true),
+    }))
+}
+
+function _valueOrDash(value) {
+  return value == null ? '-' : value
+}
+
+/**
+ * Entrées et sorties s'additionnent sur la période. Le stock est celui du dernier mois.
+ * @param {Object} ref
+ * @param {Array} rows
+ * @returns {Object|null}
+ */
+function _toSumRow(ref, rows) {
+  if (!rows.length) return null
+  const latest = _latestActivity(rows)
+
+  return {
+    periode: replaceIfZero(latest?.periode),
+    entrees: _valueOrDash(_sumActivityField(rows, 'entrees')),
+    sorties: _valueOrDash(_sumActivityField(rows, 'sorties')),
+    stock: _valueOrDash(latest?.stock),
+    originalEntrees: _valueOrDash(_sumActivityField(rows, 'originalEntrees')),
+    originalSorties: _valueOrDash(_sumActivityField(rows, 'originalSorties')),
+    originalStock: _valueOrDash(latest?.originalStock),
+    idReferentiel: ref.id,
+    contentieux: {
+      id: ref.id,
+      code_import: ref.code_import ?? null,
+      label: ref.label ?? null,
+    },
+  }
+}
+
+/**
+ * Construit sumTab dans l'ordre des référentiels, avec les règles de l'écran d'activité.
+ * Le total d'un contentieux est la somme des sous-contentieux cochés « Compter ».
+ * La colonne A-JUSTée reprend le nombre affiché à l'écran, y compris lorsqu'il est égal au logiciel.
  * @param {Array} activities - Liste des activités groupées par contentieux
  * @param {Array} flatReferentielsList - Liste plate ordonnée des référentiels
  * @returns {Array} sumTab ordonné
  */
 export function _buildSumTab(activities, flatReferentielsList) {
-  const sum = cloneDeep(activities).map((x) => {
-    const ajustedIn = x.entrees === 0 ? x.entrees : x.entrees || x.originalEntrees
-    const ajustedOut = x.sorties === 0 ? x.sorties : x.sorties || x.originalSorties
-    const ajustedStock = x.stock === 0 ? x.stock : x.stock || x.originalStock
-    return { ajustedIn, ajustedOut, ajustedStock, ...x }
-  })
+  const byContentieux = _activitiesByContentieux(activities)
 
-  const groupedByContentieux = groupBy(sum, 'contentieux.id')
-  const sumTab = []
-
-  Object.keys(groupedByContentieux).forEach((key) => {
-    const lastItem = last(groupedByContentieux[key])
-    const aIn = _sumWithNullCheck(groupedByContentieux[key], 'ajustedIn')
-    const aOut = _sumWithNullCheck(groupedByContentieux[key], 'ajustedOut')
-    const oIn = _sumWithNullCheck(groupedByContentieux[key], 'originalEntrees')
-    const oOut = _sumWithNullCheck(groupedByContentieux[key], 'originalSorties')
-    sumTab.push({
-      periode: replaceIfZero(lastItem.periode),
-      entrees: aIn !== oIn ? aIn : "-",
-      sorties: aOut !== oOut ? aOut : "-",
-      stock: lastItem.originalStock !== lastItem.ajustedStock ? lastItem.ajustedStock : '-',
-      originalEntrees: oIn,
-      originalSorties: oOut,
-      originalStock: lastItem.originalStock ?? '-',
-      idReferentiel: lastItem.idReferentiel ?? lastItem.contentieux?.id,
-      contentieux: {
-        id: lastItem.contentieux?.id,
-        code_import: lastItem.contentieux?.code_import,
-        label: lastItem.contentieux?.label,
-      },
-    })
-  })
-
-  const sumTabMap = _createIdMap(sumTab, (item) => _getItemId(item))
-
-  return flatReferentielsList
+  return (flatReferentielsList || [])
     .map((ref) => {
-      return sumTabMap.get(ref.id) ?? sumTabMap.get(String(ref.id)) ?? sumTabMap.get(Number(ref.id)) ?? null
+      const hasChildren = Array.isArray(ref.childrens) && ref.childrens.length > 0
+      const rows = hasChildren ? _parentMonthRows(ref, byContentieux) : byContentieux.get(Number(ref.id)) || []
+      return _toSumRow(ref, rows)
     })
     .filter((item) => item != null)
 }
