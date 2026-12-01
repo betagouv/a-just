@@ -124,15 +124,24 @@ export class HumanResourceService {
     return [...ids]
   }
   /**
-   * Sur une juridiction, la fiche est modifiable lorsque chaque affectation
-   * de l'agent porte sur une juridiction accessible.
-   * La vue arrondissement reste réservée à l'accès complet du groupe.
+   * Sur une juridiction, la ventilation de cette juridiction est modifiable
+   * même si l'agent est aussi affecté ailleurs. La vue arrondissement reste
+   * réservée à l'accès complet du groupe.
    */
-  canEditAgent(hr: HumanResourceInterface | null | undefined): boolean {
+  canEditAgent(_hr: HumanResourceInterface | null | undefined): boolean {
     const backupId = this.backupIdS() ?? 0
     if (backupId <= 0 || this.canEditSelectedJuridiction()) {
       return this.canEditSelectedJuridiction()
     }
+
+    return true
+  }
+  /**
+   * Suppression de la fiche ou d'une situation : toutes les juridictions de l'agent
+   * doivent être accessibles, sinon la part ventilée ailleurs serait effacée.
+   */
+  canFullyEditAgent(hr: HumanResourceInterface | null | undefined): boolean {
+    if (!this.canEditAgent(hr)) return false
 
     const accessible = new Set(this.backupsS().map((backup) => backup.id))
     return this.agentBackupIds(hr).every((id) => accessible.has(id))

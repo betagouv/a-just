@@ -34,6 +34,10 @@ interface ContentieuReferentielInterfaceWithPercentFiltered extends ContentieuRe
    */
   percentFiltered?: number
   /**
+   * ETP du backup affiché. Sur l'arrondissement, c'est le total de toutes les juridictions.
+   */
+  totalAffectedFiltered?: number
+  /**
    * Pourcentage affiché pour le site survolé ou sélectionné
    */
   displayPercent?: number
@@ -328,16 +332,18 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
       ref.percent = percent
       ref.totalAffected = totalAffected
 
-      const { percent: percentFiltered } = this.getPercentAffected(ref, this.filteredActivites)
-      ref.percentFiltered = percentFiltered
+      const filtered = this.getPercentAffected(ref, this.filteredActivites)
+      ref.percentFiltered = filtered.percent
+      ref.totalAffectedFiltered = filtered.totalAffected
 
       ref.childrens = (ref.childrens || []).map((c) => {
         const { percent, totalAffected } = this.getPercentAffected(c)
         c.percent = percent
         c.totalAffected = totalAffected
 
-        const { percent: percentFiltered } = this.getPercentAffected(c, this.filteredActivites)
-        c.percentFiltered = percentFiltered
+        const filteredChild = this.getPercentAffected(c, this.filteredActivites)
+        c.percentFiltered = filteredChild.percent
+        c.totalAffectedFiltered = filteredChild.totalAffected
 
         return c
       })
@@ -372,7 +378,9 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
    * Taux affiché dans la phrase et la barre du bas
    */
   get footerPercent(): number {
-    return this.displayedBackupId != null ? this.displayedPercentAffected : this.percentAffected
+    if (this.displayedBackupId != null) return this.displayedPercentAffected
+    if (this.filterBackupId != null) return this.backupPercents[this.filterBackupId] || 0
+    return this.percentAffected
   }
 
   /**
@@ -397,6 +405,7 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
    */
   shownTotal(ref: ContentieuReferentielInterfaceWithPercentFiltered) {
     if (this.displayedBackupId != null) return ref.displayTotalAffected || 0
+    if (this.filterBackupId != null) return ref.totalAffectedFiltered || 0
     return ref.totalAffected || 0
   }
 

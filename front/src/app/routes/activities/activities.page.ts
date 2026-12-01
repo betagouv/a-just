@@ -892,6 +892,10 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
   }
 
   checkIfBlue({ cont, node, isForBulbOrBottom }: { cont: ContentieuReferentielInterface; node: string; isForBulbOrBottom: boolean }) {
+    if (this.humanResourceService.isArrondissement()) {
+      return false
+    }
+
     switch (node) {
       case 'entrees':
         if (this.isValueUpdated({ cont, node })) return true
@@ -967,6 +971,13 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
     if (cont.showActivityGroup) {
       this.kpiService.register(ACTIVITIES_SHOW_LEVEL_4, cont.id + '')
     }
+  }
+
+  /**
+   * Complétude, pourcentages et A-JUSTer : uniquement sur une juridiction.
+   */
+  showActivityCompletion(): boolean {
+    return this.humanResourceService.canEditSelectedJuridiction() && this.humanResourceService.isBackup()
   }
 
   selectContentieuxToUpdate(

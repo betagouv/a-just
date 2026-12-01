@@ -175,7 +175,10 @@ export default class RouteHumanResources extends Route {
 
     const scopedToBackup = Number(backupId) > 0 && !(await this.userHasFullGroupAccess(ctx.state.user.id, backupId))
     if (hr?.id > 0) {
-      await this.assertCanEditAgent(ctx, hr.id)
+      await this.assertHrAccess(ctx, hr.id)
+      if (!scopedToBackup) {
+        await this.assertCanEditAgent(ctx, hr.id)
+      }
     }
 
     let hrToSave = hr
