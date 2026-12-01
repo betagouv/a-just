@@ -863,7 +863,7 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
       } else if (Object.values(quality).some((elem) => elem.quality === 'to_complete' && elem.value === null && elem.original === null)) {
         const obj: any = Object.values(quality).filter((elem) => elem.quality === 'to_complete')
         for (let elem of obj) {
-          if (elem.value === null && elem.original === null) return 'A compléter'
+          if (elem.value === null && elem.original === null) return this.humanResourceService.isTPRX() ? 'A-JUSTer' : 'A compléter'
         }
       } else if (Object.values(quality).some((elem) => elem.quality === 'to_verify')) {
         const obj: any = Object.values(quality).filter((elem) => elem.quality === 'to_verify')
@@ -974,10 +974,18 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
   }
 
   /**
-   * Complétude, pourcentages et A-JUSTer : uniquement sur une juridiction.
+   * Actions d'activité : uniquement sur une juridiction, pas sur un arrondissement.
    */
   showActivityCompletion(): boolean {
     return this.humanResourceService.canEditSelectedJuridiction() && this.humanResourceService.isBackup()
+  }
+
+  /**
+   * Barres de complétude et mention « A compléter ».
+   * Absentes sur un arrondissement et sur un TPRX.
+   */
+  showCompletionProgress(): boolean {
+    return this.showActivityCompletion() && !this.humanResourceService.isTPRX()
   }
 
   selectContentieuxToUpdate(

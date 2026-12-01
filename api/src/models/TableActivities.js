@@ -69,7 +69,7 @@ export default (sequelizeInstance, Model) => {
    * @param {*} HRBackupIds
    * @returns
    */
-  Model.getAll = async (HRBackupIds, refIds = null) => {
+  Model.getAll = async (HRBackupIds, refIds = null, options = {}) => {
     if (!Array.isArray(HRBackupIds)) {
       HRBackupIds = [HRBackupIds]
     }
@@ -102,6 +102,11 @@ export default (sequelizeInstance, Model) => {
       return (current || 0) + value
     }
 
+    // L'extracteur d'activité garde les deux colonnes distinctes.
+    // Les autres écrans reprennent le logiciel lorsqu'il n'y a pas d'ajustement.
+    const mergeWithOriginal = options.mergeWithOriginal !== false
+    const adjustedValue = (adjusted, original) => (mergeWithOriginal && adjusted === null ? original : adjusted)
+
     const byContentieuxAndPeriode = new Map()
     for (let i = 0; i < activities.length; i++) {
       const activity = activities[i]
@@ -130,9 +135,9 @@ export default (sequelizeInstance, Model) => {
         byContentieuxAndPeriode.set(key, row)
       }
 
-      row.entrees = add(row.entrees, activity.entrees !== null ? activity.entrees : activity.original_entrees)
-      row.sorties = add(row.sorties, activity.sorties !== null ? activity.sorties : activity.original_sorties)
-      row.stock = add(row.stock, activity.stock !== null ? activity.stock : activity.original_stock)
+      row.entrees = add(row.entrees, adjustedValue(activity.entrees, activity.original_entrees))
+      row.sorties = add(row.sorties, adjustedValue(activity.sorties, activity.original_sorties))
+      row.stock = add(row.stock, adjustedValue(activity.stock, activity.original_stock))
       row.originalEntrees = add(row.originalEntrees, activity.original_entrees)
       row.originalSorties = add(row.originalSorties, activity.original_sorties)
       row.originalStock = add(row.originalStock, activity.original_stock)

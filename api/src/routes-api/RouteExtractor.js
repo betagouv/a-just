@@ -261,7 +261,7 @@ export default class RouteExtractor extends Route {
     const list = await this.models.Activities.getByMonthNew(dateStart, backupIds)
     const lastUpdate = await this.models.HistoriesActivitiesUpdate.getLastUpdate(list.flatMap((i) => i.ids || [i.id]))
 
-    let activities = await this.models.Activities.getAll(backupIds)
+    let activities = await this.models.Activities.getAll(backupIds, null, { mergeWithOriginal: false })
     activities = activities.map((r) => ({ ...r, periode: today(r.periode) }))
     activities = activities
       .filter((act) => isDateGreaterOrEqual(act.periode, month(dateStart, 0)) && isDateGreaterOrEqual(month(dateStop, 0, 'lastday'), act.periode))

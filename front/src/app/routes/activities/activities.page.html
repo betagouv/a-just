@@ -19,7 +19,7 @@
         <p>Stock</p>
       </div>
       <div class="column-item">
-        @if(showActivityCompletion()){<p>Complétude</p>}
+        @if(showCompletionProgress()){<p>Complétude</p>}
       </div>
       <!--</ng-template>-->
     </div>
@@ -132,7 +132,7 @@
             }
           </div>
           <div class="column-item completion">
-            @if(showActivityCompletion()){
+            @if(showCompletionProgress()){
             <p [id]="'referentiel-' + ref.id" [style.--percent]="ref.completion"> disponibles</p>
             <span class="completion-bar">
               <aj-completion-bar [value]="ref.completion ? ref.completion : 0"></aj-completion-bar>
@@ -201,7 +201,7 @@
                     <p
                       [ngClass]="humanResourceService.canEditSelectedJuridiction() ? {
                               'to-complete':
-                                showActivityCompletion() && itemGroup.valueQualityIn === VALUE_QUALITY_TO_COMPLETE && itemGroup.in === null && itemGroup.originalIn === null, 'to-verify': itemGroup.valueQualityIn === VALUE_QUALITY_TO_VERIFY && itemGroup.in === null, 'blue-bottom': checkIfBlue({ cont: itemGroup, node: 'entrees', isForBulbOrBottom: true }), 'blue-txt': checkIfBlue({ cont: itemGroup, node: 'entrees', isForBulbOrBottom: false }), grey: itemGroup.valueQualityIn === 'facultatif' || itemGroup.valueQualityOut === 'facultatif' || itemGroup.valueQualityStock === 'facultatif', } : {}">
+                                showCompletionProgress() && itemGroup.valueQualityIn === VALUE_QUALITY_TO_COMPLETE && itemGroup.in === null && itemGroup.originalIn === null, 'to-verify': itemGroup.valueQualityIn === VALUE_QUALITY_TO_VERIFY && itemGroup.in === null, 'blue-bottom': checkIfBlue({ cont: itemGroup, node: 'entrees', isForBulbOrBottom: true }), 'blue-txt': checkIfBlue({ cont: itemGroup, node: 'entrees', isForBulbOrBottom: false }), grey: itemGroup.valueQualityIn === 'facultatif' || itemGroup.valueQualityOut === 'facultatif' || itemGroup.valueQualityStock === 'facultatif', } : {}">
                       {{
                       itemGroup.in !== null
                       ? itemGroup.in
@@ -232,7 +232,7 @@
                     <p
                       [ngClass]="humanResourceService.canEditSelectedJuridiction() ? {
                               'to-complete':
-                                showActivityCompletion() && itemGroup.valueQualityOut === VALUE_QUALITY_TO_COMPLETE && itemGroup.out === null && itemGroup.originalOut === null, 'to-verify': itemGroup.valueQualityOut === VALUE_QUALITY_TO_VERIFY && itemGroup.out === null, 'blue-bottom': checkIfBlue({ cont: itemGroup, node: 'sorties', isForBulbOrBottom: true }), 'blue-txt': checkIfBlue({ cont: itemGroup, node: 'sorties', isForBulbOrBottom: false }), grey: itemGroup.valueQualityIn === 'facultatif' || itemGroup.valueQualityOut === 'facultatif' || itemGroup.valueQualityStock === 'facultatif', } : {}">
+                                showCompletionProgress() && itemGroup.valueQualityOut === VALUE_QUALITY_TO_COMPLETE && itemGroup.out === null && itemGroup.originalOut === null, 'to-verify': itemGroup.valueQualityOut === VALUE_QUALITY_TO_VERIFY && itemGroup.out === null, 'blue-bottom': checkIfBlue({ cont: itemGroup, node: 'sorties', isForBulbOrBottom: true }), 'blue-txt': checkIfBlue({ cont: itemGroup, node: 'sorties', isForBulbOrBottom: false }), grey: itemGroup.valueQualityIn === 'facultatif' || itemGroup.valueQualityOut === 'facultatif' || itemGroup.valueQualityStock === 'facultatif', } : {}">
                       {{
                       itemGroup.out !== null
                       ? itemGroup.out
@@ -263,7 +263,7 @@
                     <p
                       [ngClass]="humanResourceService.canEditSelectedJuridiction() ? {
                               'to-complete':
-                                showActivityCompletion() && itemGroup.valueQualityStock === VALUE_QUALITY_TO_COMPLETE &&
+                                showCompletionProgress() && itemGroup.valueQualityStock === VALUE_QUALITY_TO_COMPLETE &&
                                 itemGroup.stock === null &&
                                 itemGroup.originalStock === null, 'to-verify': itemGroup.valueQualityStock === VALUE_QUALITY_TO_VERIFY && itemGroup.stock === null, 'blue-bottom': checkIfBlue({ cont: itemGroup, node: 'stock', isForBulbOrBottom: true }), 'blue-txt': checkIfBlue({ cont: itemGroup, node: 'stock', isForBulbOrBottom: false }), grey: itemGroup.valueQualityIn === 'facultatif' || itemGroup.valueQualityOut === 'facultatif' || itemGroup.valueQualityStock === 'facultatif', } : {}">
                       {{
@@ -334,7 +334,7 @@
 
 <ng-template #ressources>
   <div class="top-right-header">
-    @if(showActivityCompletion()){
+    @if(showCompletionProgress()){
     <div class="left-panel">
       <p [id]="'total-completion'" [style.--percent]="totalCompletion"
         [ngStyle]="{ color: getAcivityPercentColor(totalCompletion) }">

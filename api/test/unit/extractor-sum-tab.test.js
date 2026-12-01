@@ -39,10 +39,10 @@ describe('onglet total de l extracteur d activité', () => {
   const sum = _buildSumTab(activities, [social, ...social.childrens])
   const row = (id) => sum.find((item) => item.idReferentiel === id)
 
-  it('affiche la somme de la période même lorsqu elle est égale au logiciel', () => {
+  it('somme les ajustements sans reprendre la valeur logiciel absente', () => {
     const departage = row(11)
 
-    assert.strictEqual(departage.entrees, 43)
+    assert.strictEqual(departage.entrees, 3)
     assert.strictEqual(departage.originalEntrees, 43)
     assert.strictEqual(departage.sorties, 20)
     assert.strictEqual(departage.originalSorties, 20)
@@ -53,17 +53,20 @@ describe('onglet total de l extracteur d activité', () => {
   it('limite le total parent aux sous-contentieux cochés Compter', () => {
     const parent = row(1)
 
-    assert.strictEqual(parent.entrees, 43)
+    assert.strictEqual(parent.entrees, 3)
     assert.strictEqual(parent.originalEntrees, 45)
     assert.strictEqual(parent.sorties, 20)
+    assert.strictEqual(parent.originalSorties, 20)
     assert.strictEqual(parent.stock, 8)
     assert.strictEqual(parent.originalStock, 8)
     assert.strictEqual(parent.contentieux.label, 'Contentieux Social')
   })
 
   it('conserve la ligne d un sous-contentieux non compté', () => {
-    assert.strictEqual(row(12).entrees, 100)
+    assert.strictEqual(row(12).entrees, '-')
     assert.strictEqual(row(12).originalEntrees, 100)
+    assert.strictEqual(row(12).stock, '-')
+    assert.strictEqual(row(12).originalStock, 50)
     assert.deepEqual(
       sum.map((item) => item.idReferentiel),
       [1, 11, 12, 13, 14],

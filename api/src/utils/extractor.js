@@ -1302,17 +1302,14 @@ export function _createIdMap(items, getIdFn) {
 }
 
 /**
- * Valeur affichée sur l'écran d'activité : l'ajustement s'il existe, sinon le logiciel.
+ * Nombre d'une seule colonne. Une valeur vide ne reprend pas l'autre colonne.
  * @param {Object} row
- * @param {string} adjustedField
- * @param {string} originalField
+ * @param {string} field
  * @returns {number|null}
  */
-function _displayedActivityValue(row, adjustedField, originalField) {
-  const adjusted = row?.[adjustedField]
-  if (adjusted != null && adjusted !== '-') return Number(adjusted)
-  const original = row?.[originalField]
-  if (original != null && original !== '-') return Number(original)
+function _activityNumber(row, field) {
+  const value = row?.[field]
+  if (value != null && value !== '-' && !Number.isNaN(Number(value))) return Number(value)
   return null
 }
 
@@ -1355,19 +1352,19 @@ function _latestActivity(rows) {
 }
 
 /**
- * Reprend la valeur montrée à l'écran pour chaque mois.
+ * Conserve séparément la valeur ajustée et la valeur logiciel.
  * @param {Object} activity
  * @returns {Object}
  */
 function _normalizeActivity(activity) {
   return {
     periode: activity.periode,
-    entrees: _displayedActivityValue(activity, 'entrees', 'originalEntrees'),
-    originalEntrees: _displayedActivityValue(activity, 'originalEntrees', 'originalEntrees'),
-    sorties: _displayedActivityValue(activity, 'sorties', 'originalSorties'),
-    originalSorties: _displayedActivityValue(activity, 'originalSorties', 'originalSorties'),
-    stock: _displayedActivityValue(activity, 'stock', 'originalStock'),
-    originalStock: _displayedActivityValue(activity, 'originalStock', 'originalStock'),
+    entrees: _activityNumber(activity, 'entrees'),
+    originalEntrees: _activityNumber(activity, 'originalEntrees'),
+    sorties: _activityNumber(activity, 'sorties'),
+    originalSorties: _activityNumber(activity, 'originalSorties'),
+    stock: _activityNumber(activity, 'stock'),
+    originalStock: _activityNumber(activity, 'originalStock'),
   }
 }
 
@@ -1449,9 +1446,9 @@ function _toSumRow(ref, rows) {
 }
 
 /**
- * Construit sumTab dans l'ordre des référentiels, avec les règles de l'écran d'activité.
+ * Construit sumTab dans l'ordre des référentiels.
  * Le total d'un contentieux est la somme des sous-contentieux cochés « Compter ».
- * La colonne A-JUSTée reprend le nombre affiché à l'écran, y compris lorsqu'il est égal au logiciel.
+ * Entrées, sorties et stocks ajustés restent distincts des valeurs logiciel.
  * @param {Array} activities - Liste des activités groupées par contentieux
  * @param {Array} flatReferentielsList - Liste plate ordonnée des référentiels
  * @returns {Array} sumTab ordonné
