@@ -500,6 +500,7 @@ export class UserService implements OnInit {
       menu.push({
         label: 'Panorama',
         path: 'panorama',
+        icon: 'dashboard',
       })
     }
 
@@ -507,6 +508,7 @@ export class UserService implements OnInit {
       menu.push({
         label: 'Cockpit',
         path: 'cockpit',
+        icon: 'calculate',
       })
     }
 
@@ -514,6 +516,7 @@ export class UserService implements OnInit {
       menu.push({
         label: 'Simulateurs',
         path: 'simulateur',
+        icon: 'insights',
       })
     }
 
@@ -521,6 +524,7 @@ export class UserService implements OnInit {
       menu.push({
         label: 'Ventilateur',
         path: 'ventilations',
+        icon: 'swap_horiz',
       })
     }
 
@@ -528,6 +532,7 @@ export class UserService implements OnInit {
       menu.push({
         label: "Données d'activité",
         path: 'donnees-d-activite',
+        icon: 'bar_chart',
       })
     }
 
@@ -536,6 +541,7 @@ export class UserService implements OnInit {
       menu.push({
         label: 'Bienvenue',
         path: 'bienvenue',
+        icon: 'home',
       })
     }
 

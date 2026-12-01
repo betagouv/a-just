@@ -85,6 +85,10 @@
         display: flex;
         flex-direction: column;
 
+        &.dark-mode {
+            background-color: red;
+        }
+
         p,
         a {
             color: utils.$colors-cblack;
@@ -102,6 +106,12 @@
             i {
                 margin-left: 4px;
                 font-size: 14px;
+            }
+        }
+
+        .sub-tools-inner {
+            &.dark-mode {
+                background-color: red;
             }
         }
     }
@@ -261,11 +271,17 @@
             margin-right: 0px;
             z-index: 200;
 
+            .reduce-menu {
+                background-color: utils.$colors-darkModeBgMenuSelected !important;
+                border-right: 1px solid utils.$colors-darkModeBgMenu !important;
+                margin-right: 0px;
+                z-index: 200;
+            }
+
             .menu-item {
                 color: utils.$colors-white;
                 text-decoration: none !important;
 
-                &.disconnect,
                 a,
                 p {
                     color: utils.$colors-white;
@@ -423,13 +439,34 @@
 
     .menu-item {
         display: block;
-        padding: 13px 4px 13px 13px;
+        padding: 12px;
         text-decoration: none;
         color: utils.$colors-cblack;
 
         &.top {
             cursor: pointer;
             transition: background-color animations.$ease-default animations.$duration-slow;
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 8px;
+
+
+            &:hover {
+                background-color: rgba(utils.$colors-bgSelectSelected, 0.2);
+            }
+        }
+
+        &.bottom {
+            cursor: pointer;
+            transition: background-color animations.$ease-default animations.$duration-slow;
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 8px;
+
 
             &:hover {
                 background-color: rgba(utils.$colors-bgSelectSelected, 0.2);
@@ -438,14 +475,14 @@
 
         &.tools {
             display: flex;
+            flex-direction: row;
             align-items: center;
             justify-content: space-between;
             padding: 0;
+            width: 100%;
 
             mat-icon {
-                font-size: 16px;
-                width: 16px;
-                height: 16px;
+                font-size: 24px;
                 line-height: 16px;
                 align-items: center;
                 display: flex;
@@ -455,6 +492,12 @@
                 &.open {
                     rotate: 180deg;
                 }
+            }
+
+            .tools-icon {
+                display: flex;
+                align-items: center;
+                gap: 8px;
             }
         }
 

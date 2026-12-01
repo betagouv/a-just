@@ -280,7 +280,7 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
   /**
    * Menu de gauche
    */
-  menu = signal<{ label: string; path: string }[]>([])
+  menu = signal<{ label: string; path: string; icon: string }[]>([])
   /**
    * Answer of question
    */
@@ -628,6 +628,14 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
         resolveExport(true)
       }
     }
+  }
+
+  /**
+   * Réduire le menu
+   */
+  reduceMenu() {
+    this.appService.isMenuOpen.set(!this.appService.isMenuOpen())
+    console.log('reduceMenu', this.appService.isMenuOpen())
   }
 
   /**

@@ -42,7 +42,6 @@
                     [class.current]="-1 * (group.id ?? 0) === hrBackupId || ((group.backups || []).some(bu => bu.id === hrBackupId))"
                     [matMenuTriggerFor]="groupMenu" #groupTrigger="matMenuTrigger" [title]="arrondissementLabel(group)">
                     <span class="item-label">{{ arrondissementLabel(group) }}</span>
-                    <!-- <span class="item-description">Toutes les juridictions du ressort</span> -->
                     <mat-icon [class.open]="groupTrigger.menuOpen">expand_more</mat-icon>
                 </button>
                 <mat-menu #groupMenu="matMenu" class="juridiction-menu">
@@ -107,15 +106,26 @@
             @for (item of menu(); track item.path) {
             <div class="menu-item top" [class.selected]="isSelected(item)" [routerLink]="['/' + item.path]"
                 (click)="onSelect('/' + item.path)">
+                <mat-icon>{{ item.icon }}</mat-icon>
+                @if(this.appService.isMenuOpen()) {
                 <a>
                     {{ item.label }}
                 </a>
+                }
             </div>
             }
             <div class="menu-item top" (click)="openTools = !openTools">
                 <div class="menu-item tools">
-                    <a>Outils</a>
+                    <div class="tools-icon">
+                        <mat-icon>tools</mat-icon>
+                        @if(this.appService.isMenuOpen()) {
+                        <a>Outils</a>
+                        }
+                    </div>
+                    <div class="flex-1"></div>
+                    @if(this.appService.isMenuOpen()){
                     <mat-icon class="arrow-list" [class.open]="openTools">expand_more</mat-icon>
+                    }
                 </div>
             </div>
 
@@ -157,11 +167,11 @@
                 </div>
             </div>
             }
-            <div class="flex-1"></div>
+        </div>
 
-            <!-- <div class="menu-item disconnect" (click)="onDisconnect()">
-      <p>Déconnexion</p>
-    </div> -->
+        <div class="menu-item bottom" (click)="reduceMenu()">
+            <mat-icon>chevron_right</mat-icon>
+            <span>{{this.appService.isMenuOpen() ? 'Réduire' : 'Agrandir' }}</span>
         </div>
     </div>
 
@@ -192,16 +202,7 @@
                                 *ngTemplateOutlet="subtitleTemplate || defaultSubtitleTemplate"></ng-container>
                         </p>
                     </div>
-                    <!-- <ng-template [ngIf]="dateSelector">
-        <aj-date-select
-          title={{dateSelector.title}}
-          dateType={{dateSelector.dateType}}
-          value={{dateSelector.value}}
-          (valueChange)=changeMonth($event)
-          class="date-selector"
-          >
-        </aj-date-select>
-      </ng-template> -->
+
                     @if (titleTemplate) {
                     <ng-container *ngTemplateOutlet="titleTemplate"></ng-container>
                     }
