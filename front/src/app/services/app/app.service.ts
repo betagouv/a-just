@@ -1,4 +1,6 @@
-import { Injectable, signal } from '@angular/core'
+import { BreakpointObserver } from '@angular/cdk/layout'
+import { computed, inject, Injectable, signal } from '@angular/core'
+import { toSignal } from '@angular/core/rxjs-interop'
 import { BehaviorSubject } from 'rxjs'
 import toastr from 'toastr'
 import { AlertInterface } from '../../interfaces/alert'
@@ -39,7 +41,13 @@ export class AppService {
   /**
    * Ouverture du menu
    */
-  isMenuOpen = signal<boolean>(true)
+  private readonly wideScreen = toSignal(inject(BreakpointObserver).observe('(min-width: 1440px)'), { requireSync: true })
+  private readonly menuPreference = signal<boolean | null>(null)
+  readonly isMenuOpen = computed(() => this.menuPreference() ?? this.wideScreen().matches)
+
+  toggleMenu() {
+    this.menuPreference.set(!this.isMenuOpen())
+  }
 
   constructor() {
     this.initToastrConfig()

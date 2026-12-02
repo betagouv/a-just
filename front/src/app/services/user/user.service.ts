@@ -500,7 +500,7 @@ export class UserService implements OnInit {
       menu.push({
         label: 'Panorama',
         path: 'panorama',
-        icon: 'dashboard',
+        icon: 'ri-layout-masonry-line',
       })
     }
 
@@ -508,7 +508,7 @@ export class UserService implements OnInit {
       menu.push({
         label: 'Cockpit',
         path: 'cockpit',
-        icon: 'calculate',
+        icon: 'ri-dashboard-3-line',
       })
     }
 
@@ -516,7 +516,7 @@ export class UserService implements OnInit {
       menu.push({
         label: 'Simulateurs',
         path: 'simulateur',
-        icon: 'insights',
+        icon: 'ri-rfid-line',
       })
     }
 
@@ -524,7 +524,7 @@ export class UserService implements OnInit {
       menu.push({
         label: 'Ventilateur',
         path: 'ventilations',
-        icon: 'swap_horiz',
+        icon: 'ri-gradienter-line',
       })
     }
 
@@ -532,7 +532,7 @@ export class UserService implements OnInit {
       menu.push({
         label: "Données d'activité",
         path: 'donnees-d-activite',
-        icon: 'bar_chart',
+        icon: 'ri-line-chart-line',
       })
     }
 
@@ -541,7 +541,7 @@ export class UserService implements OnInit {
       menu.push({
         label: 'Bienvenue',
         path: 'bienvenue',
-        icon: 'home',
+        icon: 'ri-home-line',
       })
     }
 

@@ -7,173 +7,223 @@
 <aj-popin-feedback [visible]="showFeedbackPopup" (onClose)="showFeedbackPopup = false"
     (onSubmitted)="onFeedbackSubmitted()"></aj-popin-feedback>
 }
-<div #container [style.padding-top.px]="topPadding" [class.duringPrint]="duringPrint">
-    <div id="side-menu-bar" class="menu no-print" title="">
-        <div class="images">
-            <div class="logo white-mode block-marque-white"></div>
-
-            <div class="logo dark-mode block-marque-dark"></div>
-            <div class="logo-ajust white-mode logo-white" [title]="'Déconnexion'" (click)="openLogoutPopin()"></div>
-            <div class="logo-ajust dark-mode logo-dark" [title]="versionNumber" (click)="openLogoutPopin()"></div>
-        </div>
-
-        @if (hrBackups.length) {
-        <div class="juridiction" [matMenuTriggerFor]="menu">
-            <div class="juridiction-title">
-                @if (humanResourceService.workspaceSelected()) {
-                <h6 [title]="humanResourceService.workspaceSelected()?.label">
-                    @if (humanResourceService.isArrondissement()) {
-                    <span class="arrondissement-label">Arrondissement</span>
-                    }
-                    <span data-cy="backup-name">{{ humanResourceService.workspaceSelected()?.isAdminLocal ? '★ ' : ''
-                        }}{{
-                        humanResourceService.workspaceSelected()?.label }}</span>
-                </h6>
-                }
-                @if (hrBackups && hrBackups.length > 1) {
-                <mat-icon>expand_more</mat-icon>
-                }
+<div #container class="wrapper-layout" [style.padding-top.px]="topPadding" [class.duringPrint]="duringPrint">
+    <aside id="side-menu-bar" class="menu no-print" [class.rail]="!appService.isMenuOpen()" [class.peek]="isPeeking()">
+        <div class="menu-surface" (pointerenter)="onSidebarEnter($event)" (pointerleave)="onSidebarLeave($event)"
+            (focusin)="onSidebarFocus($event)" (focusout)="onSidebarBlur($event)"
+            (transitionend)="onSidebarTransitionEnd($event)">
+            <div class="images">
+                <div class="logo white-mode block-marque-white" role="img" aria-label="Ministère de la Justice"></div>
+                <div class="logo dark-mode block-marque-dark" role="img" aria-label="Ministère de la Justice"></div>
+                <button type="button" class="logo-ajust white-mode logo-white" title="Déconnexion"
+                    aria-label="A-JUST · Déconnexion" (click)="openLogoutPopin()"></button>
+                <button type="button" class="logo-ajust dark-mode logo-dark" [title]="versionNumber"
+                    aria-label="A-JUST · Déconnexion" (click)="openLogoutPopin()"></button>
             </div>
-            <mat-menu #menu="matMenu" class="juridiction-menu juridiction-menu-root" [overlapTrigger]="true">
-                @if(humanResourceService.juridictionGroups().length > 1) {
-                @for (group of humanResourceService.juridictionGroups(); track group.id) {
-                @if(group.backups && group.backups.length > 1) {
-                <button mat-menu-item class="juridiction-item"
-                    [class.current]="-1 * (group.id ?? 0) === hrBackupId || ((group.backups || []).some(bu => bu.id === hrBackupId))"
-                    [matMenuTriggerFor]="groupMenu" #groupTrigger="matMenuTrigger" [title]="arrondissementLabel(group)">
-                    <span class="item-label">{{ arrondissementLabel(group) }}</span>
-                    <mat-icon [class.open]="groupTrigger.menuOpen">expand_more</mat-icon>
+
+            @if (hrBackups.length) {
+            @let workspace = humanResourceService.workspaceSelected();
+            @let groups = humanResourceService.juridictionGroups();
+            <div class="juridiction-switcher">
+                <button type="button" class="juridiction" #jurisdictionButton aria-haspopup="menu"
+                    [attr.aria-expanded]="jurisdictionMenuTrigger.menuOpen"
+                    [attr.aria-controls]="jurisdictionMenuTrigger.menuOpen ? jurisdictionMenu.panelId : null"
+                    [attr.aria-label]="workspace?.label ? 'Juridiction : ' + workspace?.label + '. Changer de juridiction' : 'Changer de juridiction'"
+                    (click)="jurisdictionMenuTrigger.toggleMenu()"
+                    (keydown.arrowdown)="$event.preventDefault(); jurisdictionMenuTrigger.openMenu()">
+                    <span class="juridiction-title">
+                        <i class="juridiction-icon ri-bank-line" aria-hidden="true"></i>
+                        <span class="juridiction-title-text">
+                            @if (humanResourceService.isArrondissement()) {
+                            <span class="arrondissement-label">Arrondissement</span>
+                            }
+                            <span data-cy="backup-name">{{ workspace?.isAdminLocal ? '★ ' : '' }}{{ workspace?.label ||
+                                'Choisir une juridiction' }}</span>
+                        </span>
+                        <i class="juridiction-arrow ri-arrow-right-s-line" aria-hidden="true"></i>
+                    </span>
                 </button>
-                <mat-menu #groupMenu="matMenu" class="juridiction-menu">
-                    @if(group.fullAccess) {
-                    <button mat-menu-item class="juridiction-item" [class.current]="-1 * (group.id ?? 0) === hrBackupId"
-                        (click)="onChangeHRBackup(-1 * (group.id ?? 0))" [title]="group.label">
+                <span class="juridiction-menu-anchor" aria-hidden="true" #jurisdictionMenuTrigger="matMenuTrigger"
+                    [matMenuTriggerFor]="jurisdictionMenu" [matMenuTriggerRestoreFocus]="false"
+                    (menuOpened)="onSidebarMenuOpened(jurisdictionMenuTrigger)"
+                    (menuClosed)="onSidebarMenuClosed(jurisdictionButton)"></span>
+                <mat-menu #jurisdictionMenu="matMenu" class="juridiction-menu juridiction-menu-root"
+                    aria-label="Changer de juridiction" [overlapTrigger]="true">
+                    <div class="menu-caption juridiction-menu-caption">
+                        Juridiction actuelle : {{ workspace?.label || 'Aucune juridiction sélectionnée' }}
+                    </div>
+                    @for (group of groups; track group.id) {
+                    @let aggregateSelected = groupWorkspaceId(group) === hrBackupId;
+                    @if (groups.length > 1 && (group.backups?.length || 0) > 1) {
+                    <button mat-menu-item class="juridiction-item" [matMenuTriggerFor]="groupMenu"
+                        #groupTrigger="matMenuTrigger"
+                        [class.current]="humanResourceService.juridictionGroupSelected()?.id === group.id">
+                        <span class="item-label">{{ arrondissementLabel(group) }}</span>
+                        <mat-icon [class.open]="groupTrigger.menuOpen">expand_more</mat-icon>
+                    </button>
+                    <mat-menu #groupMenu="matMenu" class="juridiction-menu" [aria-label]="arrondissementLabel(group)">
+                        @if (group.fullAccess) {
+                        <button mat-menu-item class="juridiction-item" [class.current]="aggregateSelected"
+                            [attr.aria-current]="aggregateSelected ? 'true' : null"
+                            (click)="onChangeHRBackup(groupWorkspaceId(group))">
+                            <span class="item-label">{{ group.isAdminLocal ? '★ ' : '' }}{{ arrondissementLabel(group)
+                                }}</span>
+                        </button>
+                        }
+                        @for (backup of group.backups; track backup.id) {
+                        <button mat-menu-item class="juridiction-item" [class.current]="backup.id === hrBackupId"
+                            [attr.aria-current]="backup.id === hrBackupId ? 'true' : null"
+                            (click)="onChangeHRBackup(backup.id)">
+                            <span class="item-label">{{ backup.isAdminLocal ? '★ ' : '' }}{{ backup.label }}</span>
+                        </button>
+                        }
+                    </mat-menu>
+                    } @else {
+                    @if (groups.length === 1 && group.fullAccess) {
+                    <button mat-menu-item class="juridiction-item" [class.current]="aggregateSelected"
+                        [attr.aria-current]="aggregateSelected ? 'true' : null"
+                        (click)="onChangeHRBackup(groupWorkspaceId(group))">
                         <span class="item-label">{{ group.isAdminLocal ? '★ ' : '' }}{{ arrondissementLabel(group)
                             }}</span>
                     </button>
                     }
-                    @for (bu of group.backups; track bu.id) {
-                    <button mat-menu-item class="juridiction-item" [class.current]="bu.id === hrBackupId"
-                        (click)="onChangeHRBackup(bu.id)" [title]="bu.label">
-                        <span class="item-label">{{ bu.isAdminLocal ? '★ ' : '' }}{{ bu.label }}</span>
+                    @for (backup of group.backups; track backup.id) {
+                    <button mat-menu-item class="juridiction-item" [class.current]="backup.id === hrBackupId"
+                        [attr.aria-current]="backup.id === hrBackupId ? 'true' : null"
+                        (click)="onChangeHRBackup(backup.id)">
+                        <span class="item-label">{{ backup.isAdminLocal ? '★ ' : '' }}{{ backup.label }}</span>
+                    </button>
+                    }
+                    }
+                    }
+                    @for (backup of (groups.length ? humanResourceService.backupsWithoutGroup() : hrBackups); track
+                    backup.id) {
+                    <button mat-menu-item class="juridiction-item" [class.current]="backup.id === hrBackupId"
+                        [attr.aria-current]="backup.id === hrBackupId ? 'true' : null"
+                        (click)="onChangeHRBackup(backup.id)">
+                        <span class="item-label">{{ backup.isAdminLocal ? '★ ' : '' }}{{ backup.label }}</span>
                     </button>
                     }
                 </mat-menu>
-                }
-                @else if(group.backups && group.backups.length === 1) {
-                <button mat-menu-item class="juridiction-item" [class.current]="group.backups[0].id === hrBackupId"
-                    (click)="onChangeHRBackup(group.backups[0].id)" [title]="group.backups[0].label">
-                    <span class="item-label">{{ group.backups[0].isAdminLocal ? '★ ' : '' }}{{ group.backups[0].label
-                        }}</span>
-                </button>
-                }
-                }
-                @for (bu of humanResourceService.backupsWithoutGroup(); track bu.id) {
-                <button mat-menu-item class="juridiction-item" [class.current]="bu.id === hrBackupId"
-                    (click)="onChangeHRBackup(bu.id)" [title]="bu.label">
-                    <span class="item-label">{{ bu.isAdminLocal ? '★ ' : '' }}{{ bu.label }}</span>
-                </button>
-                }
-
-                } @else if(humanResourceService.juridictionGroups().length === 1) {
-                @for (group of humanResourceService.juridictionGroups(); track group.id) {
-                @if(group.fullAccess) {
-                <button mat-menu-item class="juridiction-item" [class.current]="-1 * (group.id ?? 0) === hrBackupId"
-                    (click)="onChangeHRBackup(-1 * (group.id ?? 0))" [title]="group.label">
-                    <span class="item-label">{{
-                        arrondissementLabel(group)
-                        }}</span>
-                </button>
-                }
-                @for (bu of group.backups; track bu.id) {
-                <button mat-menu-item class="juridiction-item" [class.current]="bu.id === hrBackupId"
-                    (click)="onChangeHRBackup(bu.id)" [title]="bu.label">
-                    <span class="item-label">{{ bu.isAdminLocal ? '★ ' : '' }}{{ bu.label }}</span>
-                </button>
-                }
-                @for (bu of humanResourceService.backupsWithoutGroup(); track bu.id) {
-                <button mat-menu-item class="juridiction-item" [class.current]="bu.id === hrBackupId"
-                    (click)="onChangeHRBackup(bu.id)" [title]="bu.label">
-                    <span class="item-label">{{ bu.isAdminLocal ? '★ ' : '' }}{{ bu.label }}</span>
-                </button>
-                }
-                }
-                }
-            </mat-menu>
-        </div>
-        }
-        <div class="menu-scrollable">
-            @for (item of menu(); track item.path) {
-            <div class="menu-item top" [class.selected]="isSelected(item)" [routerLink]="['/' + item.path]"
-                (click)="onSelect('/' + item.path)">
-                <mat-icon>{{ item.icon }}</mat-icon>
-                @if(this.appService.isMenuOpen()) {
-                <a>
-                    {{ item.label }}
-                </a>
-                }
             </div>
             }
-            <div class="menu-item top" (click)="openTools = !openTools">
-                <div class="menu-item tools">
-                    <div class="tools-icon">
-                        <mat-icon>tools</mat-icon>
-                        @if(this.appService.isMenuOpen()) {
-                        <a>Outils</a>
+            <nav class="menu-scrollable" id="main-navigation" aria-label="Menu principal">
+                @for (item of menu(); track item.path) {
+                @let selected = isSelected(item);
+                <div class="menu-item top" [class.selected]="selected">
+                    <a [routerLink]="['/' + item.path]" (click)="onSelect('/' + item.path)"
+                        [attr.aria-current]="selected ? 'page' : null">
+                        <i class="nav-icon" [ngClass]="item.icon" aria-hidden="true"></i>
+                        <span class="nav-label">{{ item.label }}</span>
+                    </a>
+                </div>
+                }
+                <div class="menu-item tools-switcher">
+                    <button #toolsButton type="button" class="menu-item tools"
+                        [attr.aria-expanded]="sidebarExpanded() ? openTools : toolsMenuTrigger.menuOpen"
+                        [attr.aria-haspopup]="sidebarExpanded() ? null : 'menu'"
+                        [attr.aria-controls]="sidebarExpanded() ? (openTools ? 'sidebar-tools-list' : null) : (toolsMenuTrigger.menuOpen ? toolsMenu.panelId : null)"
+                        (click)="sidebarExpanded() ? (openTools = !openTools) : toolsMenuTrigger.openMenu()">
+                        <i class="nav-icon ri-tools-line" aria-hidden="true"></i>
+                        <span class="nav-label">Outils</span>
+                        <i class="arrow-list ri-arrow-down-s-line" aria-hidden="true"></i>
+                    </button>
+                    <span class="tools-menu-anchor" aria-hidden="true" #toolsMenuTrigger="matMenuTrigger"
+                        [matMenuTriggerFor]="toolsMenu" [matMenuTriggerRestoreFocus]="false"
+                        (menuOpened)="onSidebarMenuOpened(toolsMenuTrigger)"
+                        (menuClosed)="onSidebarMenuClosed(toolsButton)"></span>
+                    <mat-menu #toolsMenu="matMenu" class="tools-menu-panel" aria-label="Outils" [overlapTrigger]="true">
+                        <ng-template matMenuContent>
+                            <div class="sub-tools">
+                                <div class="sub-tools-inner">
+                                    @for (tool of sidebarTools(); track tool.label) {
+                                    <p class="tool-row-group">
+                                        @if (tool.kind === 'page') {
+                                        <a mat-menu-item class="tool-row" [routerLink]="tool.path"
+                                            (click)="onSelect(tool.path)">{{ tool.label }}</a>
+                                        } @else if (tool.kind === 'document') {
+                                        @let url = documentUrl(tool.id);
+                                        <a mat-menu-item class="tool-row" [href]="url" target="_blank" rel="noopener"
+                                            (click)="logTool(tool.id, url)">
+                                            {{ tool.label }}
+                                            @if (tool.id !== 'nomenclature') {
+                                            <i class="ri-external-link-line" aria-hidden="true"></i>
+                                            }
+                                        </a>
+                                        @if (tool.id === 'nomenclature') {
+                                        <a mat-menu-item class="tool-download" [href]="url" download
+                                            (click)="logTool(tool.id, url)" aria-label="Télécharger la nomenclature"
+                                            title="Télécharger la nomenclature">
+                                            <i class="ri-download-line" aria-hidden="true"></i>
+                                        </a>
+                                        }
+                                        } @else if (tool.id === 'calculatrice') {
+                                        <a mat-menu-item class="tool-row" [href]="CALCULATE_DOWNLOAD_URL" download
+                                            (click)="logTool(tool.id, CALCULATE_DOWNLOAD_URL)">
+                                            {{ tool.label }} <i class="ri-download-line" aria-hidden="true"></i>
+                                        </a>
+                                        } @else {
+                                        <button mat-menu-item type="button" class="tool-row"
+                                            (click)="downloadAgentTemplate()">
+                                            {{ tool.label }} <i class="ri-download-line" aria-hidden="true"></i>
+                                        </button>
+                                        }
+                                    </p>
+                                    }
+                                </div>
+                            </div>
+                        </ng-template>
+                    </mat-menu>
+                </div>
+                @if (openTools && sidebarExpanded()) {
+                <div id="sidebar-tools-list" class="sub-tools">
+                    <div class="sub-tools-inner">
+                        @for (tool of sidebarTools(); track tool.label) {
+                        <p class="tool-row-group">
+                            @if (tool.kind === 'page') {
+                            <a class="tool-row" [routerLink]="tool.path" (click)="onSelect(tool.path)">{{ tool.label
+                                }}</a>
+                            } @else if (tool.kind === 'document') {
+                            @let url = documentUrl(tool.id);
+                            <a class="tool-row" [href]="url" target="_blank" rel="noopener"
+                                (click)="logTool(tool.id, url)">
+                                {{ tool.label }}
+                                @if (tool.id !== 'nomenclature') {
+                                <i class="ri-external-link-line" aria-hidden="true"></i>
+                                }
+                            </a>
+                            @if (tool.id === 'nomenclature') {
+                            <a class="tool-download" [href]="url" download (click)="logTool(tool.id, url)"
+                                aria-label="Télécharger la nomenclature" title="Télécharger la nomenclature">
+                                <i class="ri-download-line" aria-hidden="true"></i>
+                            </a>
+                            }
+                            } @else if (tool.id === 'calculatrice') {
+                            <a class="tool-row" [href]="CALCULATE_DOWNLOAD_URL" download
+                                (click)="logTool(tool.id, CALCULATE_DOWNLOAD_URL)">
+                                {{ tool.label }} <i class="ri-download-line" aria-hidden="true"></i>
+                            </a>
+                            } @else {
+                            <button type="button" class="tool-row" (click)="downloadAgentTemplate()">
+                                {{ tool.label }} <i class="ri-download-line" aria-hidden="true"></i>
+                            </button>
+                            }
+                        </p>
                         }
                     </div>
-                    <div class="flex-1"></div>
-                    @if(this.appService.isMenuOpen()){
-                    <mat-icon class="arrow-list" [class.open]="openTools">expand_more</mat-icon>
-                    }
                 </div>
-            </div>
-
-            @if(openTools) {
-            <div class="sub-tools" [class.open]="openTools">
-                <div class="sub-tools-inner">
-                    <p (click)="downloadAsset('guide-utilisateur')">
-                        Le guide utilisateur
-                        <i class="ri-external-link-line"
-                            (click)="$event.stopPropagation(); downloadAsset('guide-utilisateur', true)"></i>
-                    </p>
-                    <p (click)="downloadAsset('nomenclature')">
-                        La nomenclature
-                        <i class="ri-external-link-line"
-                            (click)="$event.stopPropagation(); downloadAsset('nomenclature', true)"></i>
-                    </p>
-                    <p (click)="downloadAsset('data-book')">
-                        Le data-book
-                        <i class="ri-external-link-line"
-                            (click)="$event.stopPropagation(); downloadAsset('data-book', true)"></i>
-                    </p>
-                    <p (click)="downloadAsset('calculatrice')">
-                        La calculatrice
-                        <i class="ri-download-line"></i>
-                    </p>
-                    @if (
-                    (userService.canViewVentilation() || userService.canViewActivities()) &&
-                    referentielService.referentielIsComplete()
-                    ) {
-                    <a [routerLink]="['/' + 'dashboard']" (click)="onSelect('/' + '')">Les extracteurs</a>
-                    }
-                    <p (click)="downloadAsset('fiche-agent', true)">
-                        Modèle de feuille de temps
-                        <i class="ri-download-line"></i>
-                    </p>
-                    @if (referentielService.referentielIsComplete()) {
-                    <a [routerLink]="['/' + 'temps-moyens']">Référentiels de temps moyens</a>
-                    }
-                </div>
-            </div>
-            }
+                }
+            </nav>
+            <button type="button" class="menu-item bottom" (click)="toggleSidebar()" aria-controls="main-navigation"
+                [attr.aria-expanded]="sidebarExpanded()">
+                <i class="nav-icon"
+                    [ngClass]="appService.isMenuOpen() ? 'ri-contract-left-line' : 'ri-expand-right-line'"
+                    aria-hidden="true"></i>
+                <span class="nav-label">{{ appService.isMenuOpen() ? 'Réduire le menu' : isPeeking() ? 'Épingler le
+                    menu' : 'Déployer le menu' }}</span>
+            </button>
         </div>
-
-        <div class="menu-item bottom" (click)="reduceMenu()">
-            <mat-icon>chevron_right</mat-icon>
-            <span>{{this.appService.isMenuOpen() ? 'Réduire' : 'Agrandir' }}</span>
-        </div>
-    </div>
+    </aside>
 
     <div class="contener" #contener title="" id="wrapper-contener" [class.duringPrint]="duringPrint">
         <div class="header">

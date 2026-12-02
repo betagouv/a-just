@@ -80,42 +80,6 @@
         }
     }
 
-    .sub-tools {
-        background-color: utils.$colors-bgSelect;
-        display: flex;
-        flex-direction: column;
-
-        &.dark-mode {
-            background-color: red;
-        }
-
-        p,
-        a {
-            color: utils.$colors-cblack;
-            font-size: 14px;
-            padding: 8px 16px 8px 32px;
-            cursor: pointer;
-            text-decoration: none;
-            display: flex;
-            transition: background-color animations.$ease-default animations.$duration-slow;
-
-            &:hover {
-                background-color: rgba(utils.$colors-bgSelectSelected, 0.2);
-            }
-
-            i {
-                margin-left: 4px;
-                font-size: 14px;
-            }
-        }
-
-        .sub-tools-inner {
-            &.dark-mode {
-                background-color: red;
-            }
-        }
-    }
-
     .content-popup {
         margin-top: 16px;
         margin-bottom: 24px;
@@ -135,21 +99,13 @@
         }
     }
 
-    .logo-ajust {
-        cursor: pointer;
-    }
-
-    >div:not(.help-section):not(.top-notifications) {
+    .wrapper-layout {
         display: flex;
-        height: 100%;
+        height: 100vh;
 
         &.duringPrint {
-            height: inherit;
+            height: auto;
         }
-    }
-
-    .logo-ajust {
-        cursor: pointer;
     }
 
     .dark-mode {
@@ -266,40 +222,13 @@
         }
 
         .menu {
-            background-color: utils.$colors-darkModeBgMenuSelected !important;
-            border-right: 1px solid utils.$colors-darkModeBgMenu !important;
-            margin-right: 0px;
+            --menu-bg: #{utils.$colors-darkModeBgMenuSelected};
+            --menu-text: #{utils.$colors-white};
+            --menu-active: #{utils.$colors-darkModeTitle};
+            --menu-hover: #{utils.$colors-darkModeBgMenu};
+            --menu-sub-bg: #{utils.$colors-darkModeBgLight};
+            --menu-border: #{utils.$colors-darkModeBgMenu};
             z-index: 200;
-
-            .reduce-menu {
-                background-color: utils.$colors-darkModeBgMenuSelected !important;
-                border-right: 1px solid utils.$colors-darkModeBgMenu !important;
-                margin-right: 0px;
-                z-index: 200;
-            }
-
-            .menu-item {
-                color: utils.$colors-white;
-                text-decoration: none !important;
-
-                a,
-                p {
-                    color: utils.$colors-white;
-                }
-
-                .contact-us p {
-                    color: utils.$colors-white !important;
-                }
-
-                &.selected {
-                    background-color: utils.$colors-darkModeBgMenuSelected !important;
-
-                    a,
-                    p {
-                        color: utils.$colors-white;
-                    }
-                }
-            }
         }
 
         .header {
@@ -345,230 +274,323 @@
 }
 
 .menu {
-    width: 222px;
-    margin-right: 1px;
-    background-color: utils.$colors-white;
+    --menu-width: 222px;
+    --menu-bg: #{utils.$colors-white};
+    --menu-text: #{utils.$colors-cblack};
+    --menu-active: #{utils.$colors-primary};
+    --menu-hover: #f0f4fb;
+    --menu-sub-bg: #{utils.$colors-bgSelect};
+    --menu-border: #{utils.$colors-bgTag};
+    position: relative;
+    flex: none;
+    width: var(--menu-width);
+    min-height: 0;
     z-index: 2;
-    display: flex;
-    flex-direction: column;
+    transition: width 0.2s ease;
+
+    &.rail {
+        --menu-width: 72px;
+    }
+
+    &.peek {
+        z-index: 200;
+
+        .menu-surface {
+            width: 222px;
+            box-shadow: 0 6px 18px rgba(0, 0, 18, 0.16);
+        }
+    }
+
+    .menu-surface {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: var(--menu-width);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: var(--menu-bg);
+        color: var(--menu-text);
+        border-right: 1px solid var(--menu-border);
+        transition: width 0.2s ease;
+    }
+
+    button {
+        border: 0;
+        border-radius: 0;
+        margin: 0;
+        height: auto;
+        line-height: inherit;
+        text-align: left;
+        background-color: transparent;
+        color: inherit;
+    }
+
+    :is(button, a):focus-visible {
+        outline: 2px solid #0a76f6;
+        outline-offset: -3px;
+    }
 
     .images {
+        flex: none;
         display: flex;
         align-items: center;
         justify-content: space-around;
-        margin-bottom: 8px;
-        margin-top: 8px;
+        padding-block: 8px;
+    }
 
-        >div {
-            width: 45%;
-            height: 80px;
-            background-repeat: no-repeat;
-            background-size: cover;
-            background-position: center;
-        }
+    .logo,
+    .logo-ajust {
+        width: 45%;
+        height: 80px;
+        padding: 0;
+        background-repeat: no-repeat;
+        background-size: cover;
+        background-position: center;
+    }
+
+    .juridiction-switcher,
+    .tools-switcher {
+        position: relative;
+        flex: none;
+    }
+
+    .juridiction-menu-anchor,
+    .tools-menu-anchor {
+        position: absolute;
+        inset-block-start: 0;
+        inset-inline-end: 0;
+        width: 0;
+        height: 0;
+        pointer-events: none;
     }
 
     .juridiction {
-        background-color: utils.$colors-cblue;
-        border: 1px solid utils.$colors-cblack;
-        cursor: pointer;
-        transition: all ease-in-out 0.2s;
+        display: block;
+        width: 100%;
+        padding: 26px 16px;
+        background: #5d5db3;
+        color: utils.$colors-white;
 
-        &:hover {
-            opacity: 0.9;
+        &:focus-visible {
+            outline-color: utils.$colors-white;
         }
+    }
 
-        .juridiction-title {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            align-self: stretch;
-            padding: 24px 16px;
-            user-select: none;
+    .juridiction-title {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
 
-            .arrondissement-label {
-                color: utils.$colors-white;
-                font-size: 14px;
-                font-weight: 500;
-                display: block;
-            }
+    .juridiction-title-text {
+        flex: 1;
+        overflow: hidden;
+        min-width: 0;
+        font-size: 16px;
+        font-weight: 700;
+        line-height: 20px;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        text-overflow: ellipsis;
+        white-space: nowrap;
 
-            .juridiction-title-text {
-                flex: 1;
-                min-width: 0;
-                display: flex;
-                flex-direction: column;
-                justify-content: center;
-
-                &.arrondissement {
-                    h6 {
-                        text-transform: none;
-                    }
-                }
-            }
-
-            h6 {
-                color: utils.$colors-white;
-                flex: 1;
-            }
-
-            mat-icon {
-                margin-left: 2px;
-                margin-top: 4px;
-                color: utils.$colors-white;
-                rotate: -90deg;
-            }
+        [data-cy="backup-name"] {
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
+    }
+
+    .arrondissement-label {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        text-transform: none;
+        letter-spacing: normal;
+    }
+
+    .juridiction-arrow,
+    .arrow-list {
+        flex: none;
+        font-size: 16px;
+        line-height: 1;
+        margin-inline-start: auto;
     }
 
     .menu-scrollable {
+        min-height: 0;
         flex: 1;
         overflow: auto;
-        -ms-overflow-style: none;
-        /* IE and Edge */
-        scrollbar-width: none;
-        /* Firefox */
-        display: flex;
-        flex-direction: column;
+    }
 
-        /* Hide scrollbar for Chrome, Safari and Opera */
-        &::-webkit-scrollbar {
-            display: none;
+    .menu-item.top>a,
+    .menu-item.tools,
+    .menu-item.bottom {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 16px;
+        color: inherit;
+        font-size: 16px;
+        line-height: 20px;
+        text-decoration: none;
+        white-space: nowrap;
+
+        &:hover {
+            background: var(--menu-hover);
         }
     }
 
-    .menu-item {
-        display: block;
-        padding: 12px;
-        text-decoration: none;
-        color: utils.$colors-cblack;
+    .menu-item.top.selected>a,
+    .menu-item.top>a[aria-current="page"],
+    .menu-item.tools[aria-expanded="true"] {
+        color: var(--menu-active);
+        font-weight: 500;
+    }
 
-        &.top {
-            cursor: pointer;
-            transition: background-color animations.$ease-default animations.$duration-slow;
-            display: flex;
-            flex-direction: row;
-            align-items: center;
-            justify-content: flex-start;
-            gap: 8px;
+    .arrow-list {
+        transition: transform animations.$duration-normal animations.$ease-default;
+    }
 
+    .tools[aria-expanded="true"] .arrow-list {
+        transform: rotate(180deg);
+    }
 
-            &:hover {
-                background-color: rgba(utils.$colors-bgSelectSelected, 0.2);
-            }
+    .menu-item.bottom {
+        flex: 0 0 56px;
+        border-top: 1px solid var(--menu-border);
+        font-size: 14px;
+    }
+
+    .nav-icon,
+    .juridiction-icon {
+        flex: 0 0 24px;
+        width: 24px;
+        height: 24px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+        line-height: 1;
+    }
+
+    &.rail:not(.peek) {
+        .images {
+            flex-direction: column;
+            height: 96px;
+            justify-content: center;
+            padding-block: 0;
         }
 
-        &.bottom {
-            cursor: pointer;
-            transition: background-color animations.$ease-default animations.$duration-slow;
-            display: flex;
-            flex-direction: row;
-            align-items: center;
-            justify-content: flex-start;
-            gap: 8px;
-
-
-            &:hover {
-                background-color: rgba(utils.$colors-bgSelectSelected, 0.2);
-            }
-        }
-
-        &.tools {
-            display: flex;
-            flex-direction: row;
-            align-items: center;
-            justify-content: space-between;
-            padding: 0;
+        .logo {
             width: 100%;
-
-            mat-icon {
-                font-size: 24px;
-                line-height: 16px;
-                align-items: center;
-                display: flex;
-                justify-content: center;
-                transition: rotate animations.$ease-default animations.$duration-normal;
-
-                &.open {
-                    rotate: 180deg;
-                }
-            }
-
-            .tools-icon {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-            }
+            height: 56px;
+            background-size: 72px auto;
         }
 
-        a {
-            text-decoration: none;
-            color: utils.$colors-primary;
-
-            p {
-                margin-top: 8px;
-            }
+        .logo-ajust {
+            width: 100%;
+            height: 34px;
+            background-size: 62px auto;
         }
 
-        .unselectable {
-            color: utils.$colors-cblack !important;
+        .nav-label,
+        .juridiction-title-text,
+        .juridiction-arrow,
+        .arrow-list {
+            // Les libellés restent accessibles aux lecteurs d'écran.
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
         }
 
-        &.disconnect,
-        a,
-        p {
-            cursor: pointer;
-            color: utils.$colors-cblack;
-            font-weight: semi-bold;
-            text-decoration: none;
+        .juridiction-title,
+        .menu-item.top>a,
+        .menu-item.tools,
+        .menu-item.bottom {
+            justify-content: center;
+            padding-inline: 0;
         }
 
-        &.selected {
-            color: utils.$colors-primary;
-
-            a,
-            p {
-                color: utils.$colors-cbluedark;
-            }
+        .sub-tools {
+            display: none;
         }
+    }
+}
 
-        &.disconnect {
-            margin-bottom: 32px;
+.sub-tools {
+    background-color: var(--menu-sub-bg, #{utils.$colors-bgSelect});
+    color: var(--menu-text, #{utils.$colors-cblack});
+}
+
+.tool-row-group {
+    display: flex;
+    margin: 0;
+    color: inherit;
+    transition: background-color animations.$duration-slow animations.$ease-default;
+
+    &:hover,
+    &:focus-within {
+        background-color: rgba(utils.$colors-bgSelectSelected, 0.2);
+    }
+
+    .tool-row,
+    .tool-download {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        min-height: 0;
+        margin: 0;
+        padding: 8px 16px 8px 32px;
+        border: 0;
+        border-radius: 0;
+        height: auto;
+        background: transparent;
+        font: inherit;
+        font-size: 14px;
+        line-height: normal;
+        text-align: left;
+        white-space: normal;
+        color: inherit;
+        text-decoration: none;
+
+        &:focus-visible {
+            outline: 2px solid #0a76f6;
+            outline-offset: -2px;
         }
+    }
 
-        &.tools {
-            p {
-                cursor: inherit;
-            }
+    .tool-row {
+        flex: 1;
+
+        i {
+            margin-left: 4px;
         }
+    }
 
-        ul {
-            padding-inline-start: 8px;
-            list-style: none;
-            position: relative;
+    &:has(.tool-download) .tool-row {
+        flex: 0 1 auto;
+        width: auto;
+        padding-right: 0;
+    }
 
-            li {
-                &:before {
-                    content: '•';
-                    position: absolute;
-                    left: -3px;
-                    margin-top: -3px;
-                }
+    .tool-download {
+        flex: none;
+        width: auto;
+        padding-left: 4px;
+    }
+}
 
-                margin-bottom: 8px;
-            }
+@media (prefers-reduced-motion: reduce) {
 
-            p {
-                font-size: 14px;
-                font-weight: normal;
-            }
-
-            i {
-                margin-left: 4px;
-                position: relative;
-                top: 2px;
-            }
-        }
+    .menu,
+    .menu .menu-surface,
+    .menu .arrow-list,
+    .tool-row-group {
+        transition: none;
     }
 }
 
@@ -577,7 +599,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    height: 100vh;
+    min-width: 0;
 
     &.duringPrint {
         overflow: inherit;
@@ -868,111 +890,90 @@
     }
 }
 
-// Le panneau du menu est rendu dans l'overlay du CDK, hors du composant.
-// overlapTrigger aligne son haut sur le haut de .juridiction. Le trigger occupe
-// toute la largeur du menu latéral : le panneau racine est donc décalé de cette
-// largeur pour s'ouvrir à droite. Les sous-panneaux sont positionnés par le CDK
-// à partir du panneau parent, sans décalage supplémentaire.
-::ng-deep .cdk-overlay-pane:has(.juridiction-menu-root) {
-    margin-left: 224px;
-}
-
-::ng-deep .juridiction-menu.mat-mdc-menu-panel {
-    width: 224px;
-    max-width: 224px;
+// Angular Material rend les menus dans l'overlay du CDK, hors du composant.
+::ng-deep .juridiction-menu.mat-mdc-menu-panel,
+::ng-deep .tools-menu-panel.mat-mdc-menu-panel {
+    width: 300px;
+    max-width: calc(100vw - 16px);
     border-radius: 0;
     background-color: utils.$colors-white;
+    box-shadow: 0 6px 18px rgba(0, 0, 18, 0.16);
 
     .mat-mdc-menu-content {
         padding: 0;
     }
 
+    .menu-caption {
+        padding: 12px 16px;
+        border-bottom: 1px solid utils.$colors-bgTag;
+        background-color: utils.$colors-bgSelect;
+        color: utils.$colors-cgray;
+        font-size: 13px;
+        line-height: 18px;
+    }
+
     .juridiction-item.mat-mdc-menu-item {
-        position: relative;
-        display: flex;
-        align-items: center;
-        // le style global des boutons impose height/line-height/border-radius
+        min-height: 44px;
         height: auto;
-        min-height: 42px;
-        line-height: normal;
-        border-radius: 0;
         margin: 0;
-        padding: 4px 12px;
-        border-bottom: 1px solid utils.$colors-cgrayDefault;
+        padding: 12px 16px;
+        border-radius: 0;
+        border-bottom: 1px solid utils.$colors-bgTag;
+        line-height: 20px;
+        white-space: normal;
+        color: utils.$colors-cblackdark;
 
-        &:last-child {
-            border-bottom: none;
+        &:hover:not([disabled]),
+        &.cdk-keyboard-focused:not([disabled]) {
+            background-color: #dde6f8;
         }
+    }
 
-        // flèche de sous-menu ajoutée par défaut par Material
-        .mat-mdc-menu-submenu-icon {
-            display: none;
-        }
-
+    .juridiction-item {
         .mat-mdc-menu-item-text {
             flex: 1;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            overflow: hidden;
-            line-height: normal;
+            font: inherit;
         }
 
         .item-label {
             font-size: 14px;
-            line-height: 18px;
-            color: utils.$colors-cblackdark;
-            overflow-wrap: break-word;
+            line-height: 20px;
+            overflow-wrap: anywhere;
         }
 
-        .item-description {
-            font-size: 12px;
-            line-height: 16px;
-            color: utils.$colors-cgraylightv2;
-            overflow-wrap: break-word;
+        .mat-mdc-menu-submenu-icon {
+            display: none;
         }
 
-        // Material projette l'icône avant le texte, on la replace à droite
-        // et on annule le décalage du style global `button mat-icon`
         mat-icon {
             order: 2;
             position: static;
             margin: 0 0 0 8px;
-            color: utils.$colors-cblack;
+            color: inherit;
             font-size: 16px;
             width: 16px;
             height: 16px;
             line-height: 16px;
-            transition: rotate animations.$ease-default animations.$duration-normal;
 
             &.open {
                 rotate: -90deg;
             }
         }
 
-        &:hover:not([disabled]),
-        &.cdk-keyboard-focused:not([disabled]) {
-            background-color: #d8e7fc;
-        }
-
-        // un sous-menu ouvert ne garde pas le fond de survol
-        &.mat-mdc-menu-item-highlighted:not(:hover):not(.cdk-keyboard-focused),
-        &.cdk-program-focused:not(:hover):not(.cdk-keyboard-focused) {
-            background-color: transparent;
-        }
-
         &.current {
-
-            // la barre suit la hauteur du bloc texte, comme dans la maquette
             .mat-mdc-menu-item-text {
-                border-left: 2px solid utils.$colors-primary;
-                padding-left: 7px;
+                border-inline-start: 2px solid utils.$colors-primary;
+                padding-inline-start: 7px;
             }
 
             .item-label {
                 color: utils.$colors-primary;
-                font-weight: 500;
+                font-weight: 700;
             }
         }
     }
+}
+
+::ng-deep .tools-menu-panel .mat-mdc-menu-item-text {
+    font: inherit;
 }

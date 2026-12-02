@@ -49,12 +49,11 @@ import { ActivitiesService } from '../../services/activities/activities.service'
 import { UserInterface } from '../../interfaces/user-interface'
 import { addHTML } from '../../utils/js-pdf'
 import { waitForViewReady } from '../../utils/wait-for-view-ready'
-import { downloadFile } from '../../utils/system'
 import { MatIconModule } from '@angular/material/icon'
 import { CommonModule } from '@angular/common'
 import { TextEditorComponent } from '../text-editor/text-editor.component'
 import { SanitizeResourceUrlPipe } from '../../pipes/sanitize-resource-url/sanitize-resource-url.pipe'
-import { MatMenuModule } from '@angular/material/menu'
+import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu'
 import { HelpButtonComponent } from '../help-button/help-button.component'
 import { DateSelectComponent } from '../date-select/date-select.component'
 import { MatProgressBarModule } from '@angular/material/progress-bar'
@@ -69,6 +68,11 @@ import { IntroJSStep, TourService } from '../../services/tour/tour.service'
 import { PopinFeedbackComponent } from './popin-feedback/popin-feedback.component'
 import { FeedbackService } from '../../services/feedback/feedback.service'
 import { arrondissementLabel as formatArrondissementLabel, formatGroupLabel as formatArrondissementName } from '../../utils/arrondissement'
+
+type SidebarTool =
+  | { kind: 'page'; label: string; path: string }
+  | { kind: 'document'; label: string; id: 'guide-utilisateur' | 'nomenclature' | 'data-book' }
+  | { kind: 'download'; label: string; id: 'calculatrice' | 'fiche-agent' }
 
 /**
  * Interface de génération d'un commentaire
@@ -118,6 +122,7 @@ interface ExportPDFInterface {
   ],
   templateUrl: './wrapper.component.html',
   styleUrls: ['./wrapper.component.scss'],
+  host: { '(document:keydown.escape)': 'onSidebarEscape($event)' },
 })
 export class WrapperComponent extends MainClass implements OnDestroy, AfterViewInit {
   router = inject(Router)
@@ -125,6 +130,13 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
   userService = inject(UserService)
   humanResourceService = inject(HumanResourceService)
   appService = inject(AppService)
+  readonly isPeeking = signal(false)
+  readonly sidebarExpanded = computed(() => this.appService.isMenuOpen() || this.isPeeking())
+  @ViewChild('toolsButton') private toolsButton?: ElementRef<HTMLButtonElement>
+  private peekTimer?: ReturnType<typeof setTimeout>
+  private peekFocusOrigin?: HTMLElement
+  private activeSidebarMenu?: MatMenuTrigger
+  private restoringSidebarFocus = false
   titlePlatform = inject(Title)
   activitiesService = inject(ActivitiesService)
   serverService = inject(ServerService)
@@ -301,6 +313,23 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
    * Ouverture du menu
    */
   openTools: boolean = false
+  readonly sidebarTools = computed<SidebarTool[]>(() => {
+    const tools: SidebarTool[] = [
+      { kind: 'document', id: 'guide-utilisateur', label: 'Le guide utilisateur' },
+      { kind: 'document', id: 'nomenclature', label: 'La nomenclature' },
+      { kind: 'document', id: 'data-book', label: 'Le data-book' },
+      { kind: 'download', id: 'calculatrice', label: 'La calculatrice' },
+    ]
+    const complete = this.referentielService.referentielIsComplete()
+    if (complete && (this.userService.canViewVentilation() || this.userService.canViewActivities())) {
+      tools.push({ kind: 'page', path: '/dashboard', label: 'Les extracteurs' })
+    }
+    tools.push({ kind: 'download', id: 'fiche-agent', label: 'Modèle de feuille de temps' })
+    if (complete) {
+      tools.push({ kind: 'page', path: '/temps-moyens', label: 'Référentiels de temps moyens' })
+    }
+    return tools
+  })
   /**
    * Fonction pour trouver le centre d'aide url
    */
@@ -322,6 +351,12 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
    */
   constructor() {
     super()
+
+    effect(() => {
+      this.appService.isMenuOpen()
+      this.dismissPeek()
+      this.activeSidebarMenu?.closeMenu()
+    })
 
     effect(() => {
       this.userService.userS()
@@ -384,6 +419,7 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
    * A la destruction du composant supprimer les watcher
    */
   ngOnDestroy() {
+    clearTimeout(this.peekTimer)
     this.appService.scrollPosition.set(0)
     this.watcherDestroy()
   }
@@ -419,8 +455,11 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
    * @param item
    * @returns
    */
-  isSelected(item: any) {
-    return `/${item.path}` === window.location.pathname
+  isSelected(item: { path: string }) {
+    const path = this.router.url.split(/[/?#]/)[1]
+    return item.path === path ||
+      (item.path === 'ventilations' && path === 'resource-humaine') ||
+      (item.path === 'simulateur' && (path === 'simulateur-sans-donnees' || path === 'reaffectateur'))
   }
 
   /**
@@ -630,12 +669,68 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
     }
   }
 
-  /**
-   * Réduire le menu
-   */
-  reduceMenu() {
-    this.appService.isMenuOpen.set(!this.appService.isMenuOpen())
-    console.log('reduceMenu', this.appService.isMenuOpen())
+  toggleSidebar() {
+    this.appService.toggleMenu()
+  }
+
+  onSidebarEnter(event: PointerEvent) {
+    if (event.pointerType === 'touch' || this.appService.isMenuOpen() || this.activeSidebarMenu) return
+    clearTimeout(this.peekTimer)
+    this.peekTimer = setTimeout(() => this.isPeeking.set(true), 300)
+  }
+
+  onSidebarLeave(event: PointerEvent) {
+    clearTimeout(this.peekTimer)
+    const surface = event.currentTarget as HTMLElement
+    if (!this.activeSidebarMenu && !surface.querySelector(':focus-visible')) this.dismissPeek()
+  }
+
+  onSidebarFocus(event: FocusEvent) {
+    const target = event.target as HTMLElement
+    if (this.appService.isMenuOpen() || this.restoringSidebarFocus || !target.matches(':focus-visible')) return
+    if (!this.isPeeking()) this.peekFocusOrigin = target
+    this.isPeeking.set(true)
+  }
+
+  onSidebarBlur(event: FocusEvent) {
+    if (!this.activeSidebarMenu && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+      this.dismissPeek()
+    }
+  }
+
+  onSidebarEscape(event: Event) {
+    const target = event.target
+    if (!this.isPeeking() || this.activeSidebarMenu || !(target instanceof Element) || target.closest('.mat-mdc-menu-panel')) return
+    const focusOrigin = this.peekFocusOrigin ?? (target.closest('#sidebar-tools-list') ? this.toolsButton?.nativeElement : undefined)
+    this.dismissPeek()
+    if (focusOrigin) this.restoreSidebarFocus(focusOrigin)
+  }
+
+  onSidebarMenuOpened(trigger: MatMenuTrigger) {
+    clearTimeout(this.peekTimer)
+    this.activeSidebarMenu = trigger
+  }
+
+  onSidebarMenuClosed(button: HTMLButtonElement) {
+    this.activeSidebarMenu = undefined
+    this.dismissPeek()
+    this.restoreSidebarFocus(button)
+  }
+
+  private restoreSidebarFocus(button: HTMLElement) {
+    this.restoringSidebarFocus = true
+    button.focus({ preventScroll: true })
+    this.restoringSidebarFocus = false
+  }
+
+  onSidebarTransitionEnd(event: TransitionEvent) {
+    if (event.target === event.currentTarget && event.propertyName === 'width') this.activeSidebarMenu?.updatePosition()
+  }
+
+  private dismissPeek() {
+    clearTimeout(this.peekTimer)
+    this.peekFocusOrigin = undefined
+    this.isPeeking.set(false)
   }
 
   /**
@@ -689,49 +784,26 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
   }
 
   onSelect(path: string) {
+    this.dismissPeek()
     this.pageSelected.emit(path)
   }
 
-  async downloadAsset(type: string, download = false) {
-    this.kPIService.register(REQUEST_USER_MANUAL, type)
+  documentUrl(id: 'guide-utilisateur' | 'nomenclature' | 'data-book') {
+    const isCa = this.userService.isCa()
+    if (id === 'guide-utilisateur') return isCa ? DOCUMENTATION_URL_CA : DOCUMENTATION_URL
+    if (id === 'data-book') return isCa ? DATA_GITBOOK_CA : DATA_GITBOOK
+    if (isCa) return NOMENCLATURE_DOWNLOAD_URL_CA
+    return this.referentielService.isDroitLocal() ? NOMENCLATURE_DROIT_LOCAL_DOWNLOAD_URL : NOMENCLATURE_DOWNLOAD_URL
+  }
 
-    let url = null
-    if (type === 'guide-utilisateur') {
-      url = this.userService.isCa() ? DOCUMENTATION_URL_CA : DOCUMENTATION_URL
-    } else if (type === 'data-book') {
-      if (this.userService.isCa()) {
-        url = DATA_GITBOOK_CA
-      } else {
-        url = DATA_GITBOOK
-      }
-    } else if (type === 'nomenclature') {
-      if (this.userService.isCa()) {
-        url = NOMENCLATURE_DOWNLOAD_URL_CA
-      } else {
-        if (this.referentielService.isDroitLocal()) {
-          url = NOMENCLATURE_DROIT_LOCAL_DOWNLOAD_URL
-        } else {
-          url = NOMENCLATURE_DOWNLOAD_URL
-        }
-      }
-    } else if (type === 'calculatrice') url = this.CALCULATE_DOWNLOAD_URL
-    else if (type === 'fiche-agent') {
-      this.excelService.generateAgentFile()
-      await this.serverService.post('centre-d-aide/log-documentation-link', {
-        value: this.userService.isCa() ? IMPORT_ETP_TEMPLATE_CA : IMPORT_ETP_TEMPLATE,
-      })
-    }
+  logTool(id: string, url: string) {
+    this.kPIService.register(REQUEST_USER_MANUAL, id)
+    this.serverService.post('centre-d-aide/log-documentation-link', { value: url })
+  }
 
-    if (url) {
-      await this.serverService.post('centre-d-aide/log-documentation-link', {
-        value: url,
-      })
-      if (download) {
-        downloadFile(url)
-      } else {
-        window.open(url)
-      }
-    }
+  downloadAgentTemplate() {
+    this.excelService.generateAgentFile()
+    this.logTool('fiche-agent', this.userService.isCa() ? IMPORT_ETP_TEMPLATE_CA : IMPORT_ETP_TEMPLATE)
   }
 
   /**
