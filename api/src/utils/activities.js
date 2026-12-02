@@ -1,4 +1,34 @@
 /**
+ * Cellule d'un fichier d'activité vers un entier, ou null si elle est vide.
+ * « - », « 32.0 », « 1 234 » et « 1 548,0 » ne doivent pas faire échouer l'INSERT.
+ * @param {*} value
+ * @returns {number|null}
+ */
+export const toActivityNumber = (value) => {
+  if (value === null || value === undefined) return null
+  const text = String(value).trim().replace(/\s/g, '').replace(',', '.')
+  if (text === '' || text.toLowerCase() === 'null' || text === '-') return null
+  const number = Number(text)
+  if (!Number.isFinite(number)) return null
+  return Math.trunc(number)
+}
+
+/**
+ * Mois d'une colonne période (AAAAMM ou AAAA-MM : le mois est sur les deux derniers caractères).
+ * @param {*} value
+ * @returns {Date|null}
+ */
+export const periodeFromImport = (value) => {
+  if (value === null || value === undefined) return null
+  const text = String(value).trim()
+  if (text.length < 6) return null
+  const year = Number(text.slice(0, 4))
+  const month = Number(text.slice(-2)) - 1
+  if (!Number.isInteger(year) || month < 0 || month > 11) return null
+  return new Date(year, month)
+}
+
+/**
  * Formalise les activités d'un contentieux en fonction de ses sous contentieux
  * @param {*} childs
  * @param {Array} referentiels sous-contentieux et leur option « Compter »
@@ -6,8 +36,9 @@
  */
 export const calculMainValuesFromChilds = (childs, referentiels) => {
   // Les anciennes cases décochées ont été enregistrées à null, au lieu de false.
-  const countedIds = new Set(referentiels.filter((ref) => ref.compter === true).map((ref) => ref.id))
-  childs = childs.filter((child) => countedIds.has(child.contentieux_id))
+  // Number : un id texte et un id nombre ne doivent pas vider le total parent.
+  const countedIds = new Set(referentiels.filter((ref) => ref.compter === true).map((ref) => Number(ref.id)))
+  childs = childs.filter((child) => countedIds.has(Number(child.contentieux_id)))
 
   const returnObject = {
     entrees: preformatActivitiesArray(childs, ['entrees', 'original_entrees']),
@@ -53,17 +84,14 @@ export const calculMainValuesFromChilds = (childs, referentiels) => {
  */
 export const preformatActivitiesArray = (list, index) => {
   let total = null
-  list.map((item) => {
+  for (const item of list || []) {
     for (let i = 0; i < index.length; i++) {
-      if (index[i] === 'stock' && item[index[i]] !== null && item[index[i]] !== 0) {
-        total = (total || 0) + item[index[i]]
-        break
-      } else if (item[index[i]] !== null) {
-        total = (total || 0) + item[index[i]]
-        break
-      }
+      const value = toActivityNumber(item[index[i]])
+      if (value === null) continue
+      total = (total ?? 0) + value
+      break
     }
-  })
+  }
 
   return total !== null && total < 0 ? 0 : total
 }
