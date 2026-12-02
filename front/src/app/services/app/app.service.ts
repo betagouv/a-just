@@ -5,6 +5,8 @@ import { BehaviorSubject } from 'rxjs'
 import toastr from 'toastr'
 import { AlertInterface } from '../../interfaces/alert'
 
+const SIDEBAR_EXPANDED_KEY = 'sidebarExpanded'
+
 /**
  * Service d'outil généraux qui concerne l'APP, chez nous ce n'est que l'alerte
  */
@@ -42,11 +44,28 @@ export class AppService {
    * Ouverture du menu
    */
   private readonly wideScreen = toSignal(inject(BreakpointObserver).observe('(min-width: 1440px)'), { requireSync: true })
-  private readonly menuPreference = signal<boolean | null>(null)
+  private readonly menuPreference = signal(this.readMenuPreference())
   readonly isMenuOpen = computed(() => this.menuPreference() ?? this.wideScreen().matches)
 
   toggleMenu() {
-    this.menuPreference.set(!this.isMenuOpen())
+    const expanded = !this.isMenuOpen()
+    this.menuPreference.set(expanded)
+    try {
+      localStorage.setItem(SIDEBAR_EXPANDED_KEY, String(expanded))
+    } catch {
+      // Si le stockage est indisponible, le choix reste valable dans cet onglet.
+    }
+  }
+
+  private readMenuPreference(): boolean | null {
+    try {
+      const value = localStorage.getItem(SIDEBAR_EXPANDED_KEY)
+      if (value === 'true') return true
+      if (value === 'false') return false
+    } catch {
+      // Utiliser la largeur de l'écran lorsque le stockage est indisponible.
+    }
+    return null
   }
 
   constructor() {

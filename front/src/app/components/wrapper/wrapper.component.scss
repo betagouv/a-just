@@ -420,7 +420,8 @@
     .menu-scrollable {
         min-height: 0;
         flex: 1;
-        overflow: auto;
+        overflow-y: auto;
+        overflow-x: hidden;
     }
 
     .menu-item.top>a,
