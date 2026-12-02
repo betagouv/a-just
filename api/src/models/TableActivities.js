@@ -1,6 +1,6 @@
 import { endOfMonth, startOfMonth } from 'date-fns'
 import { Op } from 'sequelize'
-import { calculMainValuesFromChilds, compareGapBetweenData, preformatActivitiesArray } from '../utils/activities'
+import { calculMainValuesFromChilds, compareGapBetweenData, periodeFromImport, preformatActivitiesArray, toActivityNumber } from '../utils/activities'
 import { month, today } from '../utils/date'
 import { maxBy } from 'lodash'
 import { VALUE_QUALITY_OPTION, VALUE_QUALITY_TO_VERIFY } from '../constants/activities'
@@ -155,74 +155,76 @@ export default (sequelizeInstance, Model) => {
     const contentieuxIds = {}
     let minDate = null
 
-    for (let i = 0; i < csv.length; i++) {
-      const code = csv[i].code_import
+    try {
+      for (let i = 0; i < csv.length; i++) {
+        const code = csv[i].code_import
+        if (!code) continue
 
-      if (!contentieuxIds[code]) {
-        const contentieux = await Model.models.ContentieuxReferentiels.findOne({
-          attributes: ['id'],
-          where: {
-            code_import: code,
-          },
-          raw: true,
-        })
-
-        if (contentieux) {
-          contentieuxIds[code] = contentieux.id
-        }
-      }
-
-      if (contentieuxIds[code]) {
-        const year = csv[i].periode.slice(0, 4)
-        const month = +csv[i].periode.slice(-2) - 1
-        const periode = new Date(year, month)
-
-        if (minDate === null || periode.getTime() < minDate.getTime()) {
-          minDate = new Date(periode)
-        }
-
-        const findExist = await Model.findOne({
-          where: {
-            hr_backup_id: HRBackupId,
-            contentieux_id: contentieuxIds[code],
-            periode: {
-              [Op.between]: [startOfMonth(periode), endOfMonth(periode)],
+        if (!contentieuxIds[code]) {
+          const contentieux = await Model.models.ContentieuxReferentiels.findOne({
+            attributes: ['id'],
+            where: {
+              code_import: code,
             },
-          },
-        })
-
-        // clean null values
-        csv[i].entrees = csv[i].entrees === 'null' || csv[i].entrees === '' ? null : csv[i].entrees
-        csv[i].sorties = csv[i].sorties === 'null' || csv[i].sorties === '' ? null : csv[i].sorties
-        csv[i].stock = csv[i].stock === 'null' || csv[i].stock === '' ? null : csv[i].stock
-
-        // if existe update content
-        if (
-          findExist &&
-          (csv[i].entrees !== findExist.dataValues.original_entrees ||
-            csv[i].sorties !== findExist.dataValues.original_sorties ||
-            csv[i].stock !== findExist.dataValues.original_stock)
-        ) {
-          await findExist.update({
-            original_entrees: csv[i].entrees,
-            original_sorties: csv[i].sorties,
-            original_stock: csv[i].stock,
+            raw: true,
           })
-        } else if (!findExist) {
-          // else create
-          await Model.create({
-            hr_backup_id: HRBackupId,
-            periode,
-            contentieux_id: contentieuxIds[code],
-            original_entrees: csv[i].entrees,
-            original_sorties: csv[i].sorties,
-            original_stock: csv[i].stock,
+
+          if (contentieux) {
+            contentieuxIds[code] = contentieux.id
+          }
+        }
+
+        if (contentieuxIds[code]) {
+          const periode = periodeFromImport(csv[i].periode)
+          if (!periode) continue
+
+          if (minDate === null || periode.getTime() < minDate.getTime()) {
+            minDate = new Date(periode)
+          }
+
+          const entrees = toActivityNumber(csv[i].entrees)
+          const sorties = toActivityNumber(csv[i].sorties)
+          const stock = toActivityNumber(csv[i].stock)
+
+          const findExist = await Model.findOne({
+            where: {
+              hr_backup_id: HRBackupId,
+              contentieux_id: contentieuxIds[code],
+              periode: {
+                [Op.between]: [startOfMonth(periode), endOfMonth(periode)],
+              },
+            },
           })
+
+          // if existe update content
+          if (
+            findExist &&
+            (entrees !== findExist.dataValues.original_entrees ||
+              sorties !== findExist.dataValues.original_sorties ||
+              stock !== findExist.dataValues.original_stock)
+          ) {
+            await findExist.update({
+              original_entrees: entrees,
+              original_sorties: sorties,
+              original_stock: stock,
+            })
+          } else if (!findExist) {
+            // else create
+            await Model.create({
+              hr_backup_id: HRBackupId,
+              periode,
+              contentieux_id: contentieuxIds[code],
+              original_entrees: entrees,
+              original_sorties: sorties,
+              original_stock: stock,
+            })
+          }
         }
       }
+    } finally {
+      // Même si une ligne échoue : les enfants déjà écrits doivent recomposer le parent.
+      if (minDate) await Model.cleanActivities(HRBackupId, minDate)
     }
-
-    await Model.cleanActivities(HRBackupId, minDate)
   }
 
   /**
@@ -590,9 +592,10 @@ export default (sequelizeInstance, Model) => {
       const rowsByContentieux = new Map()
       for (let i = 0; i < loaded.length; i++) {
         const row = loaded[i]
-        const bucket = rowsByContentieux.get(row.contentieux_id)
+        const key = Number(row.contentieux_id)
+        const bucket = rowsByContentieux.get(key)
         if (bucket) bucket.push(row)
-        else rowsByContentieux.set(row.contentieux_id, [row])
+        else rowsByContentieux.set(key, [row])
       }
 
       let previousByContentieux = new Map()
@@ -633,8 +636,8 @@ export default (sequelizeInstance, Model) => {
 
         for (let childIndex = 0; childIndex < childrens.length; childIndex++) {
           const child = childrens[childIndex]
-          const rows = rowsByContentieux.get(child.id) || []
-          if (!rowsByContentieux.has(child.id)) rowsByContentieux.set(child.id, rows)
+          const rows = rowsByContentieux.get(Number(child.id)) || []
+          if (!rowsByContentieux.has(Number(child.id))) rowsByContentieux.set(Number(child.id), rows)
 
           let monthRows = []
           for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
@@ -675,7 +678,7 @@ export default (sequelizeInstance, Model) => {
         }
 
         const totals = calculMainValuesFromChilds(monthChildren, childrens)
-        const parentRows = rowsByContentieux.get(ref.id) || []
+        const parentRows = rowsByContentieux.get(Number(ref.id)) || []
         let parent = null
         for (let rowIndex = 0; rowIndex < parentRows.length; rowIndex++) {
           const time = timeOf(parentRows[rowIndex].periode)
@@ -942,8 +945,10 @@ export default (sequelizeInstance, Model) => {
     const tmpJuridictions = {}
 
     console.time('step2')
+    try {
     for (let i = 0; i < csv.length; i++) {
       const code = csv[i].code_import
+      if (!code) continue
       let HRBackupId = tmpJuridictions[csv[i].juridiction]
 
       if (!HRBackupId) {
@@ -976,9 +981,12 @@ export default (sequelizeInstance, Model) => {
       }
 
       if (contentieuxIds[code]) {
-        const year = csv[i].periode.slice(0, 4)
-        const month = +csv[i].periode.slice(-2) - 1
-        const periode = new Date(year, month)
+        const periode = periodeFromImport(csv[i].periode)
+        if (!periode) continue
+
+        const entrees = toActivityNumber(csv[i].entrees)
+        const sorties = toActivityNumber(csv[i].sorties)
+        const stock = toActivityNumber(csv[i].stock)
 
         const findExist = await Model.findOne({
           attributes: ['id', 'entrees', 'original_entrees', 'sorties', 'original_sorties', 'stock', 'original_stock'],
@@ -993,15 +1001,10 @@ export default (sequelizeInstance, Model) => {
           logging: false,
         })
 
-        // clean null values
-        csv[i].entrees = csv[i].entrees === 'null' || csv[i].entrees === '' ? null : +csv[i].entrees
-        csv[i].sorties = csv[i].sorties === 'null' || csv[i].sorties === '' ? null : +csv[i].sorties
-        csv[i].stock = csv[i].stock === 'null' || csv[i].stock === '' ? null : +csv[i].stock
-
         // if existe update content
         if (
           findExist &&
-          (csv[i].entrees !== findExist.original_entrees || csv[i].sorties !== findExist.original_sorties || csv[i].stock !== findExist.original_stock)
+          (entrees !== findExist.original_entrees || sorties !== findExist.original_sorties || stock !== findExist.original_stock)
         ) {
           // save min date
           if (!minDate[HRBackupId] || startOfMonth(periode).getTime() < minDate[HRBackupId].getTime()) {
@@ -1009,9 +1012,9 @@ export default (sequelizeInstance, Model) => {
           }
 
           await Model.updateById(findExist.id, {
-            original_entrees: csv[i].entrees,
-            original_sorties: csv[i].sorties,
-            original_stock: csv[i].stock,
+            original_entrees: entrees,
+            original_sorties: sorties,
+            original_stock: stock,
           })
         } else if (!findExist) {
           // save min date
@@ -1024,20 +1027,23 @@ export default (sequelizeInstance, Model) => {
             hr_backup_id: HRBackupId,
             periode,
             contentieux_id: contentieuxIds[code],
-            original_entrees: csv[i].entrees,
-            original_sorties: csv[i].sorties,
-            original_stock: csv[i].stock,
+            original_entrees: entrees,
+            original_sorties: sorties,
+            original_stock: stock,
           })
         }
       }
     }
-    console.timeEnd('step2')
+    } finally {
+      console.timeEnd('step2')
 
-    for (let i = 0; i < listBackupId.length; i++) {
-      console.time('step3')
-      await Model.cleanActivities(listBackupId[i], minDate[listBackupId[i]])
+      for (let i = 0; i < listBackupId.length; i++) {
+        if (!minDate[listBackupId[i]]) continue
+        console.time('step3')
+        await Model.cleanActivities(listBackupId[i], minDate[listBackupId[i]])
 
-      console.timeEnd('step3')
+        console.timeEnd('step3')
+      }
     }
   }
 
@@ -1215,9 +1221,12 @@ export default (sequelizeInstance, Model) => {
       }
 
       if (contentieuxIds[code]) {
-        const year = csv[i].periode.slice(0, 4)
-        const month = +csv[i].periode.slice(-2) - 1
-        const periode = new Date(year, month)
+        const periode = periodeFromImport(csv[i].periode)
+        if (!periode) continue
+
+        const entrees = toActivityNumber(csv[i].entrees)
+        const sorties = toActivityNumber(csv[i].sorties)
+        const stock = toActivityNumber(csv[i].stock)
 
         const findExist = await Model.findOne({
           attributes: ['id', 'entrees', 'original_entrees', 'sorties', 'original_sorties', 'stock', 'original_stock'],
@@ -1232,21 +1241,13 @@ export default (sequelizeInstance, Model) => {
           logging: false,
         })
 
-        // clean null values
-        csv[i].entrees = csv[i].entrees === 'null' || csv[i].entrees === '' ? null : +csv[i].entrees
-        csv[i].sorties = csv[i].sorties === 'null' || csv[i].sorties === '' ? null : +csv[i].sorties
-        csv[i].stock = csv[i].stock === 'null' || csv[i].stock === '' ? null : +csv[i].stock
-
         // if existe add to to_update array
-        if (
-          findExist &&
-          (csv[i].entrees !== findExist.original_entrees || csv[i].sorties !== findExist.original_sorties || csv[i].stock !== findExist.original_stock)
-        ) {
+        if (findExist && (entrees !== findExist.original_entrees || sorties !== findExist.original_sorties || stock !== findExist.original_stock)) {
           to_update.push({
             data_id: findExist.id,
-            original_entrees: csv[i].entrees,
-            original_sorties: csv[i].sorties,
-            original_stock: csv[i].stock,
+            original_entrees: entrees,
+            original_sorties: sorties,
+            original_stock: stock,
           })
         } else if (!findExist) {
           // else add to to_create array
@@ -1254,9 +1255,9 @@ export default (sequelizeInstance, Model) => {
             hr_backup_id: HRBackupId,
             periode: csv[i].periode,
             contentieux_id: contentieuxIds[code],
-            original_entrees: csv[i].entrees,
-            original_sorties: csv[i].sorties,
-            original_stock: csv[i].stock,
+            original_entrees: entrees,
+            original_sorties: sorties,
+            original_stock: stock,
           })
         }
       }
@@ -1348,9 +1349,12 @@ export default (sequelizeInstance, Model) => {
       }
 
       if (contentieuxIds[code]) {
-        const year = csv[i].periode.slice(0, 4)
-        const month = +csv[i].periode.slice(-2) - 1
-        const periode = new Date(year, month)
+        const periode = periodeFromImport(csv[i].periode)
+        if (!periode) continue
+
+        const entrees = toActivityNumber(csv[i].entrees)
+        const sorties = toActivityNumber(csv[i].sorties)
+        const stock = toActivityNumber(csv[i].stock)
 
         const findExist = await Model.findOne({
           attributes: ['id', 'entrees', 'original_entrees', 'sorties', 'original_sorties', 'stock', 'original_stock'],
@@ -1365,21 +1369,13 @@ export default (sequelizeInstance, Model) => {
           logging: false,
         })
 
-        // clean null values
-        csv[i].entrees = csv[i].entrees === 'null' || csv[i].entrees === '' ? null : +csv[i].entrees
-        csv[i].sorties = csv[i].sorties === 'null' || csv[i].sorties === '' ? null : +csv[i].sorties
-        csv[i].stock = csv[i].stock === 'null' || csv[i].stock === '' ? null : +csv[i].stock
-
         // if existe add to to_update array
-        if (
-          findExist &&
-          (csv[i].entrees !== findExist.original_entrees || csv[i].sorties !== findExist.original_sorties || csv[i].stock !== findExist.original_stock)
-        ) {
+        if (findExist && (entrees !== findExist.original_entrees || sorties !== findExist.original_sorties || stock !== findExist.original_stock)) {
           to_update.push({
             data_id: findExist.id,
-            original_entrees: csv[i].entrees,
-            original_sorties: csv[i].sorties,
-            original_stock: csv[i].stock,
+            original_entrees: entrees,
+            original_sorties: sorties,
+            original_stock: stock,
           })
         } else if (!findExist) {
           // else add to to_create array
@@ -1387,9 +1383,9 @@ export default (sequelizeInstance, Model) => {
             hr_backup_id: HRBackupId,
             periode: csv[i].periode,
             contentieux_id: contentieuxIds[code],
-            original_entrees: csv[i].entrees,
-            original_sorties: csv[i].sorties,
-            original_stock: csv[i].stock,
+            original_entrees: entrees,
+            original_sorties: sorties,
+            original_stock: stock,
           })
         }
       }
