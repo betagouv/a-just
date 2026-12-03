@@ -48,27 +48,28 @@ describe("Test d'accés aux pages", () => {
   };
 
   const checkToolsMenu = (toolToNotCheck = []) => {
-    //Chek all tools are present
-    cy.get(".menu-item .tools")
-      .should("exist")
-      .click()
-      .get(".sub-tools")
-      .within(() => {
-        menuContentTools.forEach((tool) => {
-          if (!toolToNotCheck.includes(tool)) {
-            if (
-              tool === "Les extracteurs" ||
-              tool === "Référentiels de temps moyens"
-            ) {
-              cy.get("a").should("contain", tool); //.should("be.visible");
-            } else {
-              cy.get("p").contains(tool).should("be.visible");
-            }
+    const toolsButton = "#side-menu-bar button.tools";
+    cy.get(toolsButton).click();
+    cy.get(toolsButton)
+      .should("have.attr", "aria-controls")
+      .then((panelId) => {
+        cy.get(`#${panelId}`).within(() => {
+          for (const tool of menuContentTools) {
+            if (toolToNotCheck.includes(tool)) continue;
+            cy.contains(".tool-row", tool).scrollIntoView();
+            cy.contains(".tool-row", tool).should("be.visible");
           }
         });
       });
-    // Close the tools menu
-    cy.get(".menu-item .tools").should("exist").click();
+
+    cy.get(toolsButton).then(($button) => {
+      if ($button.attr("aria-haspopup") === "menu") {
+        cy.press(Cypress.Keyboard.Keys.ESC);
+      } else {
+        cy.wrap($button).click();
+      }
+    });
+    cy.get(toolsButton).should("have.attr", "aria-expanded", "false");
   };
 
   it("User with access to specific pages should not have access to others", () => {
