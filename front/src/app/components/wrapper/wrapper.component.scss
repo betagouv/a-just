@@ -275,6 +275,8 @@
 
 .menu {
     --menu-width: 222px;
+    --menu-icon-offset: 0px;
+    --menu-motion: #{animations.$duration-normal} #{animations.$ease-default};
     --menu-bg: #{utils.$colors-white};
     --menu-text: #{utils.$colors-cblack};
     --menu-active: #{utils.$colors-primary};
@@ -286,7 +288,7 @@
     width: var(--menu-width);
     min-height: 0;
     z-index: 2;
-    transition: width 0.2s ease;
+    transition: width var(--menu-motion);
 
     &.rail {
         --menu-width: 72px;
@@ -311,7 +313,7 @@
         background: var(--menu-bg);
         color: var(--menu-text);
         border-right: 1px solid var(--menu-border);
-        transition: width 0.2s ease;
+        transition: width var(--menu-motion);
     }
 
     button {
@@ -344,8 +346,12 @@
         height: 80px;
         padding: 0;
         background-repeat: no-repeat;
-        background-size: cover;
+        background-size: 100% auto;
         background-position: center;
+    }
+
+    .logo-ajust {
+        transition: none;
     }
 
     .juridiction-switcher,
@@ -367,25 +373,41 @@
     .juridiction {
         display: block;
         width: 100%;
-        padding: 26px 16px;
+        padding: 26px 0;
+        transition: background-color var(--menu-motion);
         background: #5d5db3;
         color: utils.$colors-white;
+
+        &:hover {
+            background: utils.$colors-primary;
+        }
 
         &:focus-visible {
             outline-color: utils.$colors-white;
         }
     }
 
-    .juridiction-title {
-        display: flex;
-        gap: 8px;
+    .sidebar-row {
+        display: grid;
+        grid-auto-flow: column;
+        grid-template-columns: 24px minmax(0, 1fr);
+        grid-auto-columns: 16px;
         align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding-inline: 16px;
+        overflow: hidden;
+        text-align: start;
+        transition: background-color var(--menu-motion);
+    }
+
+    .nav-label,
+    .juridiction-title-text {
+        min-width: 0;
+        overflow: hidden;
     }
 
     .juridiction-title-text {
-        flex: 1;
-        overflow: hidden;
-        min-width: 0;
         font-size: 16px;
         font-weight: 700;
         line-height: 20px;
@@ -411,10 +433,14 @@
 
     .juridiction-arrow,
     .arrow-list {
-        flex: none;
         font-size: 16px;
         line-height: 1;
-        margin-inline-start: auto;
+    }
+
+    .nav-label,
+    .juridiction-title-text,
+    .juridiction-arrow {
+        transition: opacity var(--menu-motion);
     }
 
     .menu-scrollable {
@@ -427,11 +453,7 @@
     .menu-item.top>a,
     .menu-item.tools,
     .menu-item.bottom {
-        display: flex;
-        width: 100%;
-        align-items: center;
-        gap: 8px;
-        padding: 12px 16px;
+        padding-block: 12px;
         color: inherit;
         font-size: 16px;
         line-height: 20px;
@@ -451,7 +473,7 @@
     }
 
     .arrow-list {
-        transition: transform animations.$duration-normal animations.$ease-default;
+        transition: opacity var(--menu-motion), transform var(--menu-motion);
     }
 
     .tools[aria-expanded="true"] .arrow-list {
@@ -466,7 +488,6 @@
 
     .nav-icon,
     .juridiction-icon {
-        flex: 0 0 24px;
         width: 24px;
         height: 24px;
         display: inline-flex;
@@ -474,46 +495,39 @@
         justify-content: center;
         font-size: 24px;
         line-height: 1;
+        transform: translateX(var(--menu-icon-offset));
+        transition: transform var(--menu-motion);
     }
 
     &.rail:not(.peek) {
+        --menu-icon-offset: 8px;
+
         .images {
+            height: 128px;
             flex-direction: column;
-            height: 96px;
             justify-content: center;
+            gap: 4px;
             padding-block: 0;
         }
 
+        // Les SVG incluent des marges transparentes autour des marques.
         .logo {
             width: 100%;
             height: 56px;
-            background-size: 72px auto;
+            background-size: 96px auto;
         }
 
         .logo-ajust {
             width: 100%;
-            height: 34px;
-            background-size: 62px auto;
+            height: 66px;
+            background-size: 82px auto;
         }
 
         .nav-label,
         .juridiction-title-text,
         .juridiction-arrow,
         .arrow-list {
-            // Les libellés restent accessibles aux lecteurs d'écran.
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            overflow: hidden;
-            clip-path: inset(50%);
-        }
-
-        .juridiction-title,
-        .menu-item.top>a,
-        .menu-item.tools,
-        .menu-item.bottom {
-            justify-content: center;
-            padding-inline: 0;
+            opacity: 0;
         }
 
         .sub-tools {
@@ -587,9 +601,10 @@
 
 @media (prefers-reduced-motion: reduce) {
 
-    .menu,
-    .menu .menu-surface,
-    .menu .arrow-list,
+    .menu {
+        --menu-motion: 0s;
+    }
+
     .tool-row-group {
         transition: none;
     }
