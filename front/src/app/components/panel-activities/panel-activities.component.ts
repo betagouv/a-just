@@ -384,12 +384,20 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
   }
 
   /**
-   * Affiche le sélecteur de sites lorsqu'il y a plusieurs juridictions
+   * Juridictions qui ont un libellé affichable
+   */
+  namedBackups() {
+    return this.currentBackups.filter((backup) => !!backup.label?.trim())
+  }
+
+  /**
+   * Affiche le sélecteur de sites lorsqu'il y a plusieurs juridictions nommées
    */
   hasSeveralSites() {
     if (!this.showSubBackups || this.showPlaceHolder) return false
-    if (this.currentBackups.length >= 2) return true
-    return this.currentBackups.length === 1 && this.humanResourceService.backupIdS() !== this.currentBackups[0].id
+    const backups = this.namedBackups()
+    if (backups.length >= 2) return true
+    return backups.length === 1 && this.humanResourceService.backupIdS() !== backups[0].id
   }
 
   /**

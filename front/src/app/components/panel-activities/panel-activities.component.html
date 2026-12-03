@@ -4,7 +4,7 @@
     (mouseenter)="onSiteSelect(null)" (click)="onSiteSelect(null)">
     Tous les sites ({{ allSitesTagPercent | number: '1.0-2' }}%)
   </button>
-  @for (backup of currentBackups; track backup.id) {
+  @for (backup of namedBackups(); track backup.id) {
   @let sitePercent = ((backupPercents[backup.id] || 0) | number: '1.0-2');
   <button type="button" class="site-item" [class.active]="displayedBackupId === backup.id"
     [class.is-locked-target]="lockedBackupId === backup.id" (mouseenter)="onSiteSelect(backup.id)"
