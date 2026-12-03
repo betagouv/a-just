@@ -27,14 +27,18 @@ describe("Ventilateur", () => {
   });
 
   it('Check that "Ajouter un agent" is absent for an Arrondissement and opens the right page otherwise', () => {
-    cy.get('#side-menu-bar .juridiction [data-cy="backup-name"]')
+    cy.get("#side-menu-bar .juridiction")
+      .as("jurisdiction")
       .should("be.visible")
-      .and("not.be.empty");
+      .find('[data-cy="backup-name"]')
+      .should(($name) => {
+        expect($name.text().trim(), "selected jurisdiction").not.to.be.oneOf(["", "Choisir une juridiction"]);
+      });
 
-    cy.get("#side-menu-bar .juridiction .juridiction-title").then(($title) => {
+    cy.get("@jurisdiction").then(($picker) => {
       const addAgentButton = ".header .top-header .actions button.add-collaborator";
 
-      if ($title.find(".arrondissement-label").length) {
+      if ($picker.find(".arrondissement-label").length) {
         cy.get(addAgentButton).should("not.exist");
         return;
       }

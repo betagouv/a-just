@@ -20,25 +20,37 @@ describe("Panorama page", () => {
   });
 
   it("Should display main menu and submenu items", () => {
-    cy.get(".menu-scrollable a").as("menuLinks");
+    cy.visit("/panorama");
+    cy.get("#main-navigation .menu-item.top > a").as("menuLinks");
 
     cy.get("@menuLinks").should("contain.text", "Panorama");
     cy.get("@menuLinks").should("contain.text", "Ventilateur");
     cy.get("@menuLinks").should("contain.text", "Données d'activité");
     cy.get("@menuLinks").should("contain.text", "Cockpit");
-    cy.get("@menuLinks").should("contain.text", "Simulateur");
-    cy.get("@menuLinks").should("contain.text", "Outils");
+    cy.get("@menuLinks").should("contain.text", "Simulateurs");
 
     // Check help button at bottom right (covers contact functionality)
     cy.get(".help-button").should("be.visible").should("contain.text", "Besoin d'aide");
 
-    cy.get(".tools").click();
-    cy.get(".sub-tools").within(() => {
-      cy.contains("La nomenclature");
-      cy.contains("La calculatrice");
-      cy.contains("Les extracteurs");
-      cy.contains("Référentiels de temps moyens");
+    const toolsButton = "#main-navigation button.tools";
+    cy.contains(toolsButton, "Outils").should("be.visible").click();
+    cy.get(toolsButton).should("have.attr", "aria-controls").then((panelId) => {
+      cy.get(`#${panelId}`).within(() => {
+        for (const tool of ["La nomenclature", "La calculatrice", "Les extracteurs", "Référentiels de temps moyens"]) {
+          cy.contains(".tool-row", tool).scrollIntoView();
+          cy.contains(".tool-row", tool).should("be.visible");
+        }
+      });
     });
+
+    cy.get(toolsButton).then(($button) => {
+      if ($button.attr("aria-haspopup") === "menu") {
+        cy.press(Cypress.Keyboard.Keys.ESC);
+      } else {
+        cy.wrap($button).click();
+      }
+    });
+    cy.get(toolsButton).should("have.attr", "aria-expanded", "false");
   });
 
   it("Should show 'Effectifs' and 'Données d'activité' tabs", () => {
