@@ -108,24 +108,26 @@ describe("Panorama page", () => {
 
   it("Should save CLE values correctly", () => {
     const cleValues = ["120", "443", "25"];
+    const cleInputs = ".workforce-panel workforce-composition .middle input";
+
+    cy.intercept("POST", "**/juridictions-details/get-cle").as("loadCLE");
+    cy.intercept("PUT", "**/juridictions-details/update-cle").as("saveCLE");
+    cy.visit("/panorama");
+    cy.wait("@loadCLE");
+    cy.press(Cypress.Keyboard.Keys.ESC);
 
     cleValues.forEach((value, index) => {
-      cy.get(".workforce-panel workforce-composition .cards .category")
-        .eq(index)
-        .find(".middle input")
-        .clear()
-        .type(value);
-      cy.get("body").click(0, 0);
+      cy.get(cleInputs).eq(index).type(`{selectAll}${value}`, { scrollBehavior: "center" });
+      cy.wait("@saveCLE").then(({ request, response }) => {
+        expect(request.body.value).to.eq(value);
+        expect(response.statusCode).to.eq(200);
+      });
     });
 
-    cy.wait(3000);
     cy.reload();
 
     cleValues.forEach((expectedValue, index) => {
-      cy.get(".workforce-panel workforce-composition .cards .category")
-        .eq(index)
-        .find(".middle input")
-        .should("have.value", expectedValue);
+      cy.get(cleInputs).eq(index).should("have.value", expectedValue);
     });
   });
 
