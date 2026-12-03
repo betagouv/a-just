@@ -188,10 +188,56 @@ export class ExcelService extends MainClass {
 
   // Affiche un message d'erreur spécifique si pas de valeurs, sinon message générique
   private showExtractionError(err: any) {
-    const msg = 'Aucunes données à exporter pour les critères sélectionnés'
+    const noValuesMsg = 'Aucunes données à exporter pour les critères sélectionnés'
     console.error('[extractor] error', err)
-    const isNoValues = err && ((err.message && err.message === msg) || err === msg)
-    alert(isNoValues ? msg : 'Erreur génération fichier')
+    const message = typeof err === 'string' ? err : err?.message || ''
+
+    if (message === noValuesMsg || message === 'no values') {
+      this.appService.alert.next({
+        title: 'Aucune donnée à exporter',
+        text: 'Aucun agent ne correspond à la période et aux catégories sélectionnées.<br/><br/>Élargissez la période ou modifiez les catégories, puis relancez l’export.',
+        okText: 'Fermer',
+        classPopin: 'width-600',
+      })
+      return
+    }
+
+    if (message.startsWith('Colonne introuvable : ')) {
+      const column = this.escapeAlertHtml(message.slice('Colonne introuvable : '.length))
+      this.appService.alert.next({
+        title: 'L’export n’a pas pu être généré',
+        text:
+          `La colonne « ${column} » est introuvable dans les données de la juridiction.<br/><br/>` +
+          'L’extracteur en a besoin pour calculer les formules du fichier Excel. Elle manque lorsque l’intitulé d’un contentieux du référentiel ne correspond plus à celui attendu, par exemple juges des enfants, juges d’instruction ou contentieux des mineurs.<br/><br/>' +
+          'Si des agents figurent bien sur la période choisie, contactez l’équipe A\u2011JUST.',
+        okText: 'Fermer',
+        classPopin: 'width-600',
+      })
+      return
+    }
+
+    if (message === 'Le nombre doit être supérieur à 0.') {
+      this.appService.alert.next({
+        title: 'L’export n’a pas pu être généré',
+        text:
+          'Le fichier Excel n’a pas pu être construit : le tableau ne contient aucune colonne exploitable, ou une colonne attendue par l’extracteur est absente.<br/><br/>' +
+          'Vérifiez la période et les catégories. Si des agents sont bien présents, un intitulé du référentiel de contentieux ne correspond plus aux colonnes du fichier. Contactez alors l’équipe A\u2011JUST.',
+        okText: 'Fermer',
+        classPopin: 'width-600',
+      })
+      return
+    }
+
+    this.appService.alert.next({
+      title: 'L’export n’a pas abouti',
+      text: 'Le fichier n’a pas pu être généré. Relancez l’export dans quelques instants. Si le problème persiste, contactez l’équipe A\u2011JUST.',
+      okText: 'Fermer',
+      classPopin: 'width-600',
+    })
+  }
+
+  private escapeAlertHtml(value: string): string {
+    return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   }
 
   /**
@@ -954,7 +1000,11 @@ export class ExcelService extends MainClass {
   getExcelFormulaFormat(array: string[], index: number, referentiel: string[], separator = ',') {
     let str = ''
     for (let i = 0; i < array.length; i++) {
-      let value = this.numberToExcelColumn(this.findIndexByPrefix(referentiel, array[i]) + 1)
+      const columnIndex = this.findIndexByPrefix(referentiel, array[i])
+      if (columnIndex < 0) {
+        throw new Error(`Colonne introuvable : ${array[i]}`)
+      }
+      let value = this.numberToExcelColumn(columnIndex + 1)
       if (value && value.length) str += value + index + separator
     }
     return this.removeLastSeparator(str, separator)
@@ -1419,8 +1469,13 @@ export class ExcelService extends MainClass {
 
     const worksheet = report.worksheets[worksheetIndex]
 
+    const columnCount = Object.keys(viewModel ?? {}).length
+    if (columnCount <= 0) {
+      throw new Error('Aucunes données à exporter pour les critères sélectionnés')
+    }
+
     // Calculer la dernière colonne dynamiquement basée sur le nombre de colonnes dans days1
-    const lastColumn = this.numberToExcelColumn(Object.keys(viewModel).length)
+    const lastColumn = this.numberToExcelColumn(columnCount)
 
     // Configurer l'autoFilter de la colonne de début jusqu'à la dernière colonne sur la ligne spécifiée
     worksheet.autoFilter = `${startColumn}${headerRow}:${lastColumn}${headerRow}`
@@ -1436,6 +1491,10 @@ export class ExcelService extends MainClass {
    */
   setRedGapConditionnalFormating(report: any, viewModel: any) {
     const etptDDGIndex = this.findIndexByName(report.worksheets, 'ETPT Format DDG') || 0
+    const columnCount = Object.keys(viewModel?.days1 ?? {}).length
+    if (columnCount <= 0) {
+      throw new Error('Aucunes données à exporter pour les critères sélectionnés')
+    }
 
     report.worksheets[etptDDGIndex].conditionalFormattings[0].ref =
       'A3:' +
