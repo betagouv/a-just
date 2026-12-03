@@ -8,21 +8,23 @@ import user from "../../fixtures/user.json";
  */
 
 export function openEffectifDashboard(baseUrl: string, backupLabel: string) {
+  const jurisdictionPicker = '#side-menu-bar .juridiction';
+  // The compact sidebar keeps the picker visible while hiding its label.
   // Use h6 only for older sandbox markup without the dedicated label span.
-  // Selecting both the parent and child makes .text() duplicate the name.
-  const selectedBackup =
-    '#side-menu-bar .juridiction [data-cy="backup-name"], #side-menu-bar .juridiction h6:not(:has([data-cy="backup-name"]))';
+  const getSelectedBackup = () =>
+    cy.get(jurisdictionPicker, { timeout: 20000 })
+      .should('be.visible')
+      .find('[data-cy="backup-name"], h6:not(:has([data-cy="backup-name"]))', { timeout: 20000 });
   const escapedLabel = backupLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // The admin star is decoration, not part of the jurisdiction name.
   const labelPattern = new RegExp(`^\\s*(?:★\\s*)?${escapedLabel}\\s*$`, 'i');
 
   cy.visit(`${baseUrl}/dashboard`);
-  cy.get(selectedBackup, { timeout: 20000 })
-    .should('be.visible')
+  getSelectedBackup()
     .then(($label) => {
       if (labelPattern.test($label.text())) return;
 
-      cy.get('#side-menu-bar .juridiction').click();
+      cy.get(jurisdictionPicker).click();
       cy.contains(
         '.cdk-overlay-pane .juridiction-item .item-label',
         labelPattern,
@@ -45,7 +47,7 @@ export function openEffectifDashboard(baseUrl: string, backupLabel: string) {
       cy.visit(`${baseUrl}/dashboard`);
     });
 
-  cy.get(selectedBackup, { timeout: 20000 }).should(($label) => {
+  getSelectedBackup().should(($label) => {
     expect($label.text()).to.match(labelPattern);
   });
   cy.get('aj-extractor-ventilation .exportateur-container', {
