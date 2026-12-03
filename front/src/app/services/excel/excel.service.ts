@@ -1210,15 +1210,19 @@ export class ExcelService extends MainClass {
     const etptDDGIndex = this.findIndexByName(report.worksheets, 'ETPT Format DDG') || 0
 
     // ECART CTX MINEURS  ONGLET DDG
-    report.worksheets[etptDDGIndex].getCell(
-      this.getExcelFormulaFormat(['Ecart CTX MINEURS → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
-    ).value = {
-      formula:
-        '=ROUND(' +
-        this.getExcelFormulaFormat(['7. TOTAL CONTENTIEUX DES MINEURS'], indexCell, viewModel.days1) +
-        '-(' +
-        this.getExcelFormulaFormat(['7.1. ACTIVITÉ CIVILE', '7.2. ACTIVITÉ PÉNALE'], indexCell, viewModel.days1, '+') +
-        '),3)',
+    try {
+      report.worksheets[etptDDGIndex].getCell(
+        this.getExcelFormulaFormat(['Ecart CTX MINEURS → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
+      ).value = {
+        formula:
+          '=ROUND(' +
+          this.getExcelFormulaFormat(['7. TOTAL CONTENTIEUX DES MINEURS'], indexCell, viewModel.days1) +
+          '-(' +
+          this.getExcelFormulaFormat(['7.1. ACTIVITÉ CIVILE', '7.2. ACTIVITÉ PÉNALE'], indexCell, viewModel.days1, '+') +
+          '),3)',
+      }
+    } catch (error) {
+      console.error("Erreur lors du calcul de l'écart CTX MINEURS :", error)
     }
     return report
   }
@@ -1232,32 +1236,40 @@ export class ExcelService extends MainClass {
   setGapsJEJI(report: any, indexCell: number, viewModel: any) {
     const etptDDGIndex = this.findIndexByName(report.worksheets, 'ETPT Format DDG') || 0
 
-    // ECART JE ONGLET DDG
-    report.worksheets[etptDDGIndex].getCell(
-      this.getExcelFormulaFormat(['Ecart JE → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
-    ).value = {
-      formula:
-        '=ROUND(' +
-        this.getExcelFormulaFormat(['6. TOTAL JUGES DES ENFANTS'], indexCell, viewModel.days1) +
-        '-(' +
-        this.getExcelFormulaFormat(['6.1. ACTIVITÉ CIVILE', '6.2. ACTIVITÉ PÉNALE'], indexCell, viewModel.days1, '+') +
-        '),3)',
+    // ECART JE ONGLET
+    try {
+      report.worksheets[etptDDGIndex].getCell(
+        this.getExcelFormulaFormat(['Ecart JE → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
+      ).value = {
+        formula:
+          '=ROUND(' +
+          this.getExcelFormulaFormat(['6. TOTAL JUGES DES ENFANTS'], indexCell, viewModel.days1) +
+          '-(' +
+          this.getExcelFormulaFormat(['6.1. ACTIVITÉ CIVILE', '6.2. ACTIVITÉ PÉNALE'], indexCell, viewModel.days1, '+') +
+          '),3)',
+      }
+    } catch (error) {
+      console.error("Erreur lors du calcul de l'écart JE :", error)
     }
-    // ECART JI ONGLET DDG
-    report.worksheets[etptDDGIndex].getCell(
-      this.getExcelFormulaFormat(['Ecart JI → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
-    ).value = {
-      formula:
-        '=ROUND(' +
-        this.getExcelFormulaFormat(["8. TOTAL JUGES D'INSTRUCTION"], indexCell, viewModel.days1) +
-        '-(' +
-        this.getExcelFormulaFormat(
-          ['8.1. SERVICE GÉNÉRAL', '8.11. ECO-FI HORS JIRS', '8.2. JIRS ÉCO-FI', '8.3. JIRS CRIM-ORG', '8.4. AUTRES SECTIONS SPÉCIALISÉES'],
-          indexCell,
-          viewModel.days1,
-          '+',
-        ) +
-        '),3)',
+    try {
+      // ECART JI ONGLET DDG
+      report.worksheets[etptDDGIndex].getCell(
+        this.getExcelFormulaFormat(['Ecart JI → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
+      ).value = {
+        formula:
+          '=ROUND(' +
+          this.getExcelFormulaFormat(["8. TOTAL JUGES D'INSTRUCTION"], indexCell, viewModel.days1) +
+          '-(' +
+          this.getExcelFormulaFormat(
+            ['8.1. SERVICE GÉNÉRAL', '8.11. ECO-FI HORS JIRS', '8.2. JIRS ÉCO-FI', '8.3. JIRS CRIM-ORG', '8.4. AUTRES SECTIONS SPÉCIALISÉES'],
+            indexCell,
+            viewModel.days1,
+            '+',
+          ) +
+          '),3)',
+      }
+    } catch (error) {
+      console.error("Erreur lors du calcul de l'écart JI :", error)
     }
     return report
   }
