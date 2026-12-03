@@ -18,7 +18,7 @@ import { styleSha1Generate } from './utils/csp'
 import * as Sentry from '@sentry/node'
 import authBasic from 'http-auth'
 import { writeFileSync } from 'fs'
-import { getFullKey, getRedisClient, loadOrWarmHR, waitForRedis } from './utils/redis'
+import { getFullKey, getRedisClient, listKeys, loadOrWarmHR, waitForRedis } from './utils/redis'
 import { invalidateBackup } from './utils/hrExtractorCache'
 import { invalidateAjustBackup } from './utils/hrExtAjustCache'
 import cors from '@koa/cors'
@@ -388,7 +388,7 @@ export default class App extends AppBase {
       this.isReady()
 
       setTimeout(() => {
-        this.warmupRedisCache().catch((err) => {
+        this.warmupRedisCache(true).catch((err) => {
           console.error('❌ Erreur warmup Redis (décalé) :', err)
         })
       }, 10000)
@@ -481,6 +481,14 @@ export default class App extends AppBase {
 
       const jurisdictions = await this.models.HumanResources.getAllJuridictionsWithSizes()
       const maxAtOnce = 2
+
+      if (force) {
+        const liveIds = new Set(jurisdictions.map((jur) => String(jur.id)))
+        const staleKeys = (await listKeys('hrBackup:*')).filter((key) => !liveIds.has(key.slice('hrBackup:'.length)))
+        if (staleKeys.length) {
+          await redis.del(staleKeys)
+        }
+      }
 
       let chunks = Array.from({ length: Math.ceil(jurisdictions.length / maxAtOnce) }, (_, i) => jurisdictions.slice(i * maxAtOnce, (i + 1) * maxAtOnce))
 
