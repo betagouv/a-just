@@ -81,7 +81,7 @@
                 @if(group.fullAccess) {
                 <button mat-menu-item class="juridiction-item" [class.current]="-1 * (group.id ?? 0) === hrBackupId"
                     (click)="onChangeHRBackup(-1 * (group.id ?? 0))" [title]="group.label">
-                    <span class="item-label">{{
+                    <span class="item-label">{{ group.isAdminLocal ? '★ ' : '' }}{{
                         arrondissementLabel(group)
                         }}</span>
                 </button>

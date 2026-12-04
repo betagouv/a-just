@@ -195,11 +195,17 @@ export class UserService implements OnInit {
     return user && user.access && user.access.indexOf(USER_ACCESS_AVERAGE_TIME_READER) !== -1 ? true : false
   })
   /**
-   * User is local admin
+   * Admin local du backup affiché.
+   * Sur un arrondissement, ou sur un backup qui en fait partie, le rôle vaut
+   * pour tout le groupe dès qu'il est admin d'au moins une juridiction.
    */
   isLocalAdmin = computed(() => {
-    const backup = this.humanResourceService.hrBackupS()
-    return !!backup?.isAdminLocal
+    const group = this.humanResourceService.juridictionGroupSelected()
+    if (group?.backups?.length) {
+      return group.backups.some((backup) => !!backup.isAdminLocal)
+    }
+
+    return !!this.humanResourceService.hrBackupS()?.isAdminLocal
   })
   /**
    * Interface front TJ ou CA

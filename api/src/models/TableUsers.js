@@ -488,19 +488,19 @@ export default (sequelizeInstance, Model) => {
   }
 
   Model.hasAdminAccessToJuridiction = async (userId, juridictionId) => {
-    const user = await Model.findOne({
-      where: {
-        id: userId,
-      },
-      raw: true,
-    })
-
-    if (user) {
-      const localAdminIds = user.local_admin_ids || []
-      return localAdminIds.includes(juridictionId)
+    const localAdminIds = await Model.getUserAdminLocal(userId)
+    if (!juridictionId || !localAdminIds.length) {
+      return false
     }
 
-    return false
+    if (juridictionId > 0 && localAdminIds.includes(juridictionId)) {
+      return true
+    }
+
+    // Admin d'au moins une juridiction du groupe : admin de tout l'arrondissement,
+    // y compris quand l'identifiant est celui de l'arrondissement (négatif).
+    const sameGroupBackups = await Model.models.HRBackups.getBackupsInSameGroup(juridictionId)
+    return sameGroupBackups.some((backup) => localAdminIds.includes(backup.id))
   }
 
   Model.getUsersJuridictions = async (backupIds, ownerId) => {

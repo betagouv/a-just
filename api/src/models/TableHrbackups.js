@@ -442,23 +442,32 @@ export default (sequelizeInstance, Model) => {
   /**
    * Juridictions du même groupe que la juridiction sélectionnée.
    * Sans groupe, retourne uniquement la juridiction sélectionnée.
+   * Un identifiant négatif désigne l'arrondissement (id du groupe).
    * Les CPH et TPI sont exclus, comme dans les listes de groupes.
    * @param {*} backupId
    * @returns {Promise<{id: number, label: string}[]>}
    */
   Model.getBackupsInSameGroup = async (backupId) => {
-    const backup = await Model.findOne({
-      attributes: ['id', 'label', 'group_id'],
-      where: { id: backupId },
-      raw: true,
-    })
+    let groupId = null
 
-    if (!backup) {
-      return []
-    }
+    if (backupId < 0) {
+      groupId = backupId * -1
+    } else {
+      const backup = await Model.findOne({
+        attributes: ['id', 'label', 'group_id'],
+        where: { id: backupId },
+        raw: true,
+      })
 
-    if (!backup.group_id) {
-      return [{ id: backup.id, label: backup.label }]
+      if (!backup) {
+        return []
+      }
+
+      if (!backup.group_id) {
+        return [{ id: backup.id, label: backup.label }]
+      }
+
+      groupId = backup.group_id
     }
 
     const backups = await Model.findAll({
@@ -469,7 +478,7 @@ export default (sequelizeInstance, Model) => {
         required: false,
       }],
       where: {
-        group_id: backup.group_id,
+        group_id: groupId,
       },
       order: [
         ['group_id_rank', 'ASC'],

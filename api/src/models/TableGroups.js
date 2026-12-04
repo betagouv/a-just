@@ -124,11 +124,15 @@ export default (sequelizeInstance, Model) => {
     )
     return {
       groups: orderBy(
-        Array.from(groupsById.values()).map((group) => ({
-          ...group,
-          backups: orderBy(group.backups, ['groupIdRank', 'label']),
-          fullAccess: group.backups.length >= (enabledBackupsByGroup[group.id] || 0),
-        })),
+        Array.from(groupsById.values()).map((group) => {
+          const backups = orderBy(group.backups, ['groupIdRank', 'label'])
+          return {
+            ...group,
+            backups,
+            fullAccess: group.backups.length >= (enabledBackupsByGroup[group.id] || 0),
+            isAdminLocal: backups.some((backup) => backup.isAdminLocal),
+          }
+        }),
         'label',
       ),
       backupsWithoutGroup: orderBy(backupsWithoutGroup, 'label'),
@@ -179,6 +183,19 @@ export default (sequelizeInstance, Model) => {
   }
 
   Model.getGroupsByBackupId = async (backupId, userId) => {
+    if (backupId < 0) {
+      const group = await Model.findOne({ where: { id: backupId * -1 }, raw: true })
+      if (!group) {
+        return null
+      }
+
+      return {
+        id: group.id,
+        label: group.label,
+        backups: await Model.models.HRBackups.getBackupsInSameGroup(backupId),
+      }
+    }
+
     // récupére le groupe de la juridition
     const backup = await Model.models.HRBackups.findOne({ where: { id: backupId }, raw: true })
 
