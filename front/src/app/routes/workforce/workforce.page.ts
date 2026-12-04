@@ -581,11 +581,7 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
         personal = formatedList.hrFiltered
 
         personal.map((h: any) => {
-          let realETP = (h.etp || 0) - h.hasIndisponibility
-          if (realETP < 0) {
-            realETP = 0
-          }
-          etpt += realETP
+          etpt += this.humanResourceService.etptDisplayed(h)
         })
       }
 

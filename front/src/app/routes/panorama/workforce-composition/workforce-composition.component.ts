@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, effect, inject } from '@angular/core'
+import { Component, Input, OnChanges, OnDestroy, effect, inject } from '@angular/core'
 import { HumanResourceSelectedInterface, listFormatedInterface } from '../../workforce/workforce.page'
 import { CommonModule } from '@angular/common'
 import { FormsModule } from '@angular/forms'
@@ -48,7 +48,7 @@ interface cleInterface {
   templateUrl: './workforce-composition.component.html',
   styleUrls: ['./workforce-composition.component.scss'],
 })
-export class WorkforceCompositionComponent extends MainClass implements OnChanges {
+export class WorkforceCompositionComponent extends MainClass implements OnChanges, OnDestroy {
   /**
    * Service de la ressource humaine
    */
@@ -98,6 +98,19 @@ export class WorkforceCompositionComponent extends MainClass implements OnChange
         this.getAllCle()
       }
     })
+
+    this.watch(
+      this.humanResourceService.contentieuxReferentielArrondissement.subscribe(() => {
+        if (this.listFormated?.length) this.formatList()
+      }),
+    )
+  }
+
+  /**
+   * Destruction du composant
+   */
+  ngOnDestroy() {
+    this.watcherDestroy()
   }
 
   /**
@@ -119,16 +132,8 @@ export class WorkforceCompositionComponent extends MainClass implements OnChange
       .map((category: any) => {
         const listAgent = category.hr || []
         let etpt = 0
-        listAgent.map((a: any) => {
-          const etp = a.etp
-          const indispo = a.hasIndisponibility
-
-          let etptAgent = etp - indispo
-          if (etptAgent < 0) {
-            etptAgent = 0
-          }
-
-          etpt += etptAgent
+        listAgent.map((agent: any) => {
+          etpt += this.humanResourceService.etptDisplayed(agent)
         })
 
         // Ajout des personnes qui n'ont pas de ventilation

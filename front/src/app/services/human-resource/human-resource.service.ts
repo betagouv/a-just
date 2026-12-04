@@ -12,6 +12,7 @@ import { importedSituation } from '../../routes/human-resource/add-ventilation/a
 import { HumanResourceInterface } from '../../interfaces/human-resource-interface'
 import { RHActivityInterface } from '../../interfaces/rh-activity'
 import { getShortMonthString, today } from '../../utils/dates'
+import { contentieuxChildToParent, etptScale } from '../../utils/etpt-share'
 import { HRSituationInterface } from '../../interfaces/hr-situation'
 import { JuridictionGroupInterface } from '../../interfaces/juridictions.interface'
 
@@ -855,6 +856,24 @@ export class HumanResourceService {
   }
 
   /**
+   * ETPT pris en compte dans les totaux du panorama et du ventilateur.
+   * Sur une juridiction, c'est la part ventilée sur ce lieu.
+   * Sur un arrondissement, c'est l'ETPT entier.
+   */
+  etptDisplayed(hr: { etp?: number | null; hasIndisponibility?: number | null; currentActivities?: RHActivityInterface[]; backupId?: number | null }) {
+    let realETP = (hr.etp || 0) - (hr.hasIndisponibility as number)
+    if (realETP < 0 || isNaN(realETP)) realETP = 0
+
+    const backupId = this.backupIdS()
+    if (backupId == null || backupId <= 0) return realETP
+
+    const arrondissement = this.contentieuxReferentielArrondissement.getValue()
+    const referentiel = arrondissement.length ? arrondissement : this.contentieuxReferentiel.getValue()
+    const scale = etptScale(hr.currentActivities, backupId, hr.backupId, contentieuxChildToParent(referentiel))
+    return realETP * scale
+  }
+
+  /**
    * Calculate sub categories
    */
   calculateSubCategories(list: HumanResourceInterface[] = []) {
@@ -873,10 +892,7 @@ export class HumanResourceService {
       },
     }
     list.map((h: any) => {
-      let realETP = (h.etp || 0) - h.hasIndisponibility
-      if (realETP < 0 || isNaN(realETP)) {
-        realETP = 0
-      }
+      const realETP = this.etptDisplayed(h)
       if (h.fonction) {
         switch (h.fonction.position) {
           case 'Titulaire':
