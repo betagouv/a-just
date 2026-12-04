@@ -1,5 +1,4 @@
 @use '../../../styles/utils.scss' as utils;
-@use '../../../styles/animations.scss' as animations;
 
 :host {
   display: block;
@@ -23,43 +22,8 @@
     }
   }
 
-  .buttons {
-    display: flex;
-    margin-left: 16px;
-    font-size: 16px;
-
-    button {
-      // margin: 0 8px;
-      width: 200px;
-      background-color: transparent;
-      border-radius: 0;
-      font-weight: bold;
-      transition: background-color animations.$duration-normal animations.$ease-default;
-
-      &:hover {
-        background-color: utils.$colors-bgSelect;
-      }
-    }
-
-    .selected {
-      border-top: solid 2px utils.$colors-primary;
-      border-left: solid 1px utils.$colors-lightBorder;
-      border-right: solid 1px utils.$colors-lightBorder;
-      color: utils.$colors-primary;
-
-      &:hover {
-        background-color: utils.$colors-white;
-      }
-    }
-
-    .nb-sheets {
-      padding: 2px 8px;
-      border-radius: 12px;
-      background-color: utils.$colors-bgProgressBar;
-      color: utils.$colors-bgSelectSelected;
-      font-size: 12px;
-      margin-left: 3px;
-    }
+  [aj-section-nav] {
+    padding-left: 16px;
   }
 
   .cards {

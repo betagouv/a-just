@@ -8,11 +8,7 @@ import { today } from '../../../utils/dates'
 import { MatIconModule } from '@angular/material/icon'
 import { RouterLink } from '@angular/router'
 import { NgxPaginationModule } from 'ngx-pagination'
-
-interface categoryButtonsInterface {
-  label: string
-  isSelected: boolean
-}
+import { SectionNavComponent } from '../../../components/section-nav/section-nav.component'
 
 interface sortButtonsInterface {
   label: string
@@ -30,7 +26,7 @@ interface listToPrintInterface {
 @Component({
   selector: 'workforce-change',
   standalone: true,
-  imports: [CommonModule, MatIconModule, RouterLink, NgxPaginationModule],
+  imports: [CommonModule, MatIconModule, RouterLink, NgxPaginationModule, SectionNavComponent],
   templateUrl: './workforce-change.component.html',
   styleUrls: ['./workforce-change.component.scss'],
 })
@@ -44,23 +40,6 @@ export class WorkforceChangeComponent extends MainClass implements OnChanges, On
    * Page actuelle (pagination)
    */
   currentPage = 0
-  /**
-   * Bouttons de sélection des catégories (Arrivées, Départs, Indisponibiltiés) à afficher et leur statut (actif/non-actif)
-   */
-  categoryButtons: categoryButtonsInterface[] = [
-    {
-      label: 'Départs',
-      isSelected: true,
-    },
-    {
-      label: 'Arrivées',
-      isSelected: false,
-    },
-    {
-      label: 'Indisponibilités',
-      isSelected: false,
-    },
-  ]
   /**
    * Bouttons de trie (Nom, Affectation, Départ, Début indispo, Fin indispo ) à afficher et leur statut (actif/non-actif)
    */
@@ -94,7 +73,7 @@ export class WorkforceChangeComponent extends MainClass implements OnChanges, On
    * Liste des effectifs à afficher sur le panorama
    */
   listToPrint: listToPrintInterface = {
-    category: 'Départs',
+    category: 'departures',
     hr: [],
   }
 
@@ -109,24 +88,18 @@ export class WorkforceChangeComponent extends MainClass implements OnChanges, On
    * Initialisation des datas au chargement de la page
    */
   ngOnChanges() {
-    this.changeButtonsState(this.listToPrint.category)
+    this.selectCategory(this.listToPrint.category)
   }
 
   /**
    * Changement de la liste à afficher selon la categorie (Arrivées, Départs, Indisponibiltiés) sélectionnée
    */
-  changeButtonsState(label: string) {
-    this.categoryButtons.map((button) => {
-      if (button.label === label) {
-        button.isSelected = true
-      } else button.isSelected = false
-    })
-
-    switch (label) {
-      case 'Arrivées':
+  selectCategory(category: string) {
+    switch (category) {
+      case 'arrivals':
         this.listToPrint.hr = this.listArrivals
         break
-      case 'Indisponibilités':
+      case 'unavailabilities':
         this.listToPrint.hr = this.listUnavailabilities
         break
       default:
@@ -134,7 +107,7 @@ export class WorkforceChangeComponent extends MainClass implements OnChanges, On
         break
     }
 
-    this.listToPrint.category = label
+    this.listToPrint.category = category
 
     this.currentPage = 0
   }

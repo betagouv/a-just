@@ -20,11 +20,11 @@ button {
   cursor: pointer;
   transition: filter animations.$duration-normal animations.$ease-default;
 
-  &:hover:not([aria-current]) {
+  &:hover:not(.selected) {
     filter: brightness(0.95);
   }
 
-  &[aria-current] {
+  &.selected {
     margin-bottom: -1px;
     background-color: utils.$colors-white;
     border-color: utils.$colors-primary utils.$colors-lightBorder utils.$colors-white;
@@ -34,4 +34,14 @@ button {
     outline: 2px solid #0a76f6;
     outline-offset: 2px;
   }
+}
+
+.count {
+  padding: 2px 8px;
+  margin-left: 3px;
+  border-radius: 12px;
+  background-color: utils.$colors-bgProgressBar;
+  color: utils.$colors-bgSelectSelected;
+  font-size: 12px;
+  font-weight: bold;
 }

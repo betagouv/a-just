@@ -3,6 +3,8 @@ import user from "../../fixtures/user.json";
 import { getShortMonthString, normalizeDate } from "../../support/utils/dates";
 
 describe("Panorama page", () => {
+  const workforceCategoryButtons = '[role="group"][aria-label="Changements dans les effectifs"] button';
+
   before(() => {
     // "Ceinture": cy.login() réapplique les droits par défaut avant le login UI
     cy.login();
@@ -759,7 +761,7 @@ describe("Panorama page", () => {
   });
 
   const findAgentInPagination = (agentName, formattedArrivalDate) => {
-    cy.get(".workforce-change .cards ul li").then(($list) => {
+    cy.get("#workforce-changes-list ul > li.category").then(($list) => {
       const filtered = Cypress.$($list).filter((index, el) => {
         const name = Cypress.$(el).find("span.name").text().trim();
         return name === agentName;
@@ -777,7 +779,7 @@ describe("Panorama page", () => {
           });
       } else {
         // Si l'agent n'est pas trouvé, vérifie si le bouton "Suivant" est activé
-        cy.get(".ngx-pagination .pagination-next:not(.disabled)").then(
+        cy.get("#workforce-changes-list .pagination-next:not(.disabled)").then(
           (nextButton) => {
             if (nextButton.length > 0) {
               // Clique sur "Suivant" et rappelle la fonction
@@ -792,6 +794,35 @@ describe("Panorama page", () => {
       }
     });
   };
+
+  it("Should show workforce change counts and switch to the unavailability list", () => {
+    cy.visit("/panorama");
+
+    cy.get(workforceCategoryButtons).should(($buttons) => {
+      expect($buttons).to.have.length(3);
+      ["Départs", "Arrivées", "Indisponibilités"].forEach((label, index) => {
+        const button = $buttons.eq(index);
+        expect(button.text().trim()).to.match(new RegExp(`^${label}\\s*\\d+$`));
+        expect(button).to.have.attr("aria-controls", "workforce-changes-list");
+        expect(button).to.have.attr("aria-pressed", index === 0 ? "true" : "false");
+      });
+    });
+    cy.get("#workforce-changes-list .date button").should("have.length", 1).and("contain.text", "Départ");
+
+    cy.contains(workforceCategoryButtons, "Indisponibilités").click();
+    cy.get(`${workforceCategoryButtons}[aria-pressed="true"]`)
+      .should("have.length", 1)
+      .and("contain.text", "Indisponibilités");
+    cy.get("#workforce-changes-list .date button")
+      .should("have.length", 2)
+      .and("contain.text", "Début d’indispo.")
+      .and("contain.text", "Fin d’indispo.");
+    cy.get("workforce-change").should(($changes) => {
+      const selectedLabel = $changes.find(`${workforceCategoryButtons}[aria-pressed="true"]`).text().trim();
+      const count = Number(selectedLabel.match(/\d+$/)[0]);
+      expect($changes.find("#workforce-changes-list ul > li.category")).to.have.length(Math.min(count, 10));
+    });
+  });
 
   it("Should display the newly added agent in the 'Arrivées' column of 'Changement dans les effectifs'", () => {
     cy.visit("/panorama");
@@ -849,11 +880,8 @@ describe("Panorama page", () => {
     )} ${arrivalDate.getFullYear()}`;
     const normalizedArrivalDate = formattedArrivalDate.replace(/\u00a0/g, " ").trim();
 
-    cy.get(".workforce-change .buttons")
-      .find("button")
-      .contains("Arrivées")
-      .click();
-    cy.wait(1000); // Attendre que le filtre soit appliqué
+    cy.contains(workforceCategoryButtons, "Arrivées").click();
+    cy.contains(workforceCategoryButtons, "Arrivées").should("have.attr", "aria-pressed", "true");
 
     // Appelle la fonction pour chercher l'agent dans les pages
     findAgentInPagination("Agent Test dateStart", normalizedArrivalDate);
@@ -918,11 +946,8 @@ describe("Panorama page", () => {
     const normalizedDepartureDate = formattedDepartureDate.replace(/\u00a0/g, " ").trim();
 
 
-    cy.get(".workforce-change .buttons")
-      .find("button")
-      .contains("Départs")
-      .click();
-    cy.wait(1000); // Attendre que le filtre soit appliqué
+    cy.contains(workforceCategoryButtons, "Départs").click();
+    cy.contains(workforceCategoryButtons, "Départs").should("have.attr", "aria-pressed", "true");
     // Appelle la fonction pour chercher l'agent dans les pages
     findAgentInPagination("Agent Test dateStop", normalizedDepartureDate);
   });

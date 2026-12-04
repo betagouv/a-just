@@ -2,21 +2,14 @@
   <h3>{{ totalWorkforce }} changement{{ totalWorkforce > 1 ? 's' : '' }} dans les effectifs</h3>
   <p>au cours des 3 derniers et prochains mois</p>
 </div>
-<div class="buttons">
-  @for (button of categoryButtons; track button.label) {
-  <div>
-    <button [ngClass]="{ selected: button.isSelected }" (click)="changeButtonsState(button.label)">
-      {{ button.label }}
-      <span class="nb-sheets">
-        {{ button.label === 'Départs' ? listDepartures.length : null }}
-        {{ button.label === 'Arrivées' ? listArrivals.length : null }}
-        {{ button.label === 'Indisponibilités' ? listUnavailabilities.length : null }}
-      </span>
-    </button>
-  </div>
-  }
-</div>
-<div class="cards">
+<div aj-section-nav role="group" aria-label="Changements dans les effectifs" panelId="workforce-changes-list"
+  [items]="[
+    { id: 'departures', label: 'Départs', count: listDepartures.length },
+    { id: 'arrivals', label: 'Arrivées', count: listArrivals.length },
+    { id: 'unavailabilities', label: 'Indisponibilités', count: listUnavailabilities.length }
+  ]"
+  [current]="listToPrint.category" (sectionSelect)="selectCategory($event)"></div>
+<div class="cards" id="workforce-changes-list">
   <div class="filters">
     <div class="name">
       <button (click)="orderList('name')">
@@ -31,25 +24,25 @@
       </button>
     </div>
     <div class="date">
-      @if (listToPrint.category === 'Départs') {
+      @if (listToPrint.category === 'departures') {
       <button (click)="orderList('departures')">
         Départ
         <mat-icon>{{ sortButtonsStates[2].isReverse ? 'expand_less' : 'expand_more' }}</mat-icon>
       </button>
       }
-      @if (listToPrint.category === 'Arrivées') {
+      @if (listToPrint.category === 'arrivals') {
       <button (click)="orderList('arrivals')">
         Arrivée
         <mat-icon>{{ sortButtonsStates[3].isReverse ? 'expand_less' : 'expand_more' }}</mat-icon>
       </button>
       }
-      @if (listToPrint.category === 'Indisponibilités') {
+      @if (listToPrint.category === 'unavailabilities') {
       <button (click)="orderList('indispoStart')">
         Début d’indispo.
         <mat-icon>{{ sortButtonsStates[4].isReverse ? 'expand_less' : 'expand_more' }}</mat-icon>
       </button>
       }
-      @if (listToPrint.category === 'Indisponibilités') {
+      @if (listToPrint.category === 'unavailabilities') {
       <button (click)="orderList('indispoEnd')">
         Fin d’indispo.
         <mat-icon>{{ sortButtonsStates[5].isReverse ? 'expand_less' : 'expand_more' }}</mat-icon>
@@ -62,7 +55,7 @@
     <li class="category">
       <div class="agent">
         <div class="identity-section">
-          @if (listToPrint.category === 'Départs') {
+          @if (listToPrint.category === 'departures') {
           <div class="status-icon" [ngStyle]="{
                   backgroundColor: categoryMappingColor(workforce.category?.label, 0.2),
                 }">
@@ -71,7 +64,7 @@
                   }"></i>
           </div>
           }
-          @if (listToPrint.category === 'Arrivées') {
+          @if (listToPrint.category === 'arrivals') {
           <div class="status-icon" [ngStyle]="{
                   backgroundColor: categoryMappingColor(workforce.category?.label, 0.2),
                 }">
@@ -80,7 +73,7 @@
                   }"></i>
           </div>
           }
-          @if (listToPrint.category === 'Indisponibilités') {
+          @if (listToPrint.category === 'unavailabilities') {
           <div class="status-icon" [ngStyle]="{
                   backgroundColor: categoryMappingColor(workforce.category?.label, 0.2),
                 }">
@@ -128,7 +121,7 @@
           </div>
         </div>
         <div class="date-section">
-          @if (listToPrint.category === 'Départs') {
+          @if (listToPrint.category === 'departures') {
           <div [ngClass]="{
                   coming: isSituationComing(workforce.dateEnd ? workforce.dateEnd : null),
                   date: true,
@@ -138,7 +131,7 @@
             {{ getFullYear(workforce.dateEnd) }}
           </div>
           }
-          @if (listToPrint.category === 'Arrivées') {
+          @if (listToPrint.category === 'arrivals') {
           <div [ngClass]="{
                   coming: isSituationComing(workforce.dateStart ? workforce.dateStart : null),
                   date: true,
@@ -148,7 +141,7 @@
             {{ getFullYear(workforce.dateStart) }}
           </div>
           }
-          @if (listToPrint.category === 'Indisponibilités') {
+          @if (listToPrint.category === 'unavailabilities') {
           @if (workforce.indisponibilities[0].dateStart !== null) {
           <div [ngClass]="{
                     coming: isSituationComing(
