@@ -1,7 +1,8 @@
-import { AfterViewInit, Component, effect, ElementRef, inject, OnDestroy, OnInit, ViewChild } from '@angular/core'
+import { Component, computed, effect, ElementRef, inject, OnDestroy, OnInit, ViewChild } from '@angular/core'
 import { listFormatedInterface, HumanResourceSelectedInterface } from '../workforce/workforce.page'
 import { sumBy } from 'lodash'
 import { WrapperComponent } from '../../components/wrapper/wrapper.component'
+import { SectionNavComponent, SectionNavItem } from '../../components/section-nav/section-nav.component'
 import { PanoramaAlertComponent } from './panorama-alert/panorama-alert.component'
 import { WorkforceCompositionComponent } from './workforce-composition/workforce-composition.component'
 import { RecordsUpdateComponent } from './records-updates/records-update.component'
@@ -28,6 +29,7 @@ import { RouterModule } from '@angular/router'
   standalone: true,
   imports: [
     WrapperComponent,
+    SectionNavComponent,
     PanoramaAlertComponent,
     WorkforceCompositionComponent,
     RecordsUpdateComponent,
@@ -42,21 +44,19 @@ import { RouterModule } from '@angular/router'
   templateUrl: './panorama.page.html',
   styleUrls: ['./panorama.page.scss'],
 })
-export class PanoramaPage extends MainClass implements OnInit, OnDestroy, AfterViewInit {
+export class PanoramaPage extends MainClass implements OnInit, OnDestroy {
   userService = inject(UserService)
   humanResourceService = inject(HumanResourceService)
-  /**
-   * Dom du contenu scrollable
-   */
-  @ViewChild('container') domContainer: ElementRef | null = null
-  /**
-   * Dom du header
-   */
-  @ViewChild('header') domHeader: ElementRef | null = null
+  readonly sectionItems = computed(() => {
+    const items: SectionNavItem[] = []
+    if (this.userService.canViewVentilation()) items.push({ id: 'effectif', label: 'Effectifs' })
+    if (this.userService.canViewActivities()) items.push({ id: 'activites', label: "Données d'activité" })
+    return items
+  })
   /**
    * Dom du titre des activites
    */
-  @ViewChild('titleActivities') domTitleActivities: ElementRef | null = null
+  @ViewChild('titleActivities') domTitleActivities?: ElementRef<HTMLElement>
   /**
    * Date selected
    */
@@ -134,9 +134,9 @@ export class PanoramaPage extends MainClass implements OnInit, OnDestroy, AfterV
    */
   totalWorkforce: number = 0
   /**
-   * Selection du title des activités
+   * Section visible dans le panorama
    */
-  titleSelectActivities: boolean = false
+  currentSection = 'effectif'
   /**
    * Filter categories to view
    */
@@ -253,39 +253,23 @@ export class PanoramaPage extends MainClass implements OnInit, OnDestroy, AfterV
     )
   }
 
-  /**
-   * Après le rendu HTML du composant
-   */
-  ngAfterViewInit() {
-    this.listenScrollEvent()
+  scrollToSection(id: string, container: HTMLElement) {
+    const target = container.querySelector<HTMLElement>('#' + id)
+    if (!target) return
+    const maxScroll = container.scrollHeight - container.clientHeight
+    const targetTop = container.scrollTop + target.getBoundingClientRect().top - container.getBoundingClientRect().top
+    // Keep distinct destinations when the alert pushes both headings past the last scroll position.
+    const sharesBottomWithActivities = id === 'effectif' && this.domTitleActivities && Math.ceil(targetTop) >= maxScroll - 1
+    const top = sharesBottomWithActivities ? 0 : Math.min(targetTop, maxScroll)
+    if (top === container.scrollTop) this.currentSection = id
+    container.scrollTo({ top, behavior: 'smooth' })
   }
 
-  /**
-   * Listen scroll event to catch the title position
-   */
-  listenScrollEvent() {
-    if (this.domContainer && this.domContainer.nativeElement) {
-      this.domContainer.nativeElement.addEventListener('scroll', () => {
-        this.controlScrollPosition()
-      })
-
-      this.controlScrollPosition()
-    } else {
-      setTimeout(() => {
-        this.listenScrollEvent()
-      }, 500)
-    }
-  }
-
-  /**
-   * Control la position du scroll pour l'action des onglets
-   */
-  controlScrollPosition() {
-    if (this.domContainer?.nativeElement && this.domTitleActivities?.nativeElement && this.domHeader?.nativeElement) {
-      const headerBottom = this.domHeader.nativeElement.getBoundingClientRect().bottom
-      const titleTop = this.domTitleActivities.nativeElement.getBoundingClientRect().top
-      this.titleSelectActivities = headerBottom >= titleTop
-    }
+  updateCurrentSection(container: HTMLElement) {
+    const activitiesTop = this.domTitleActivities?.nativeElement.getBoundingClientRect().top
+    const atBottom = container.scrollTop > 0 && container.scrollTop + container.clientHeight >= container.scrollHeight - 1
+    const viewingActivities = activitiesTop !== undefined && (activitiesTop <= container.getBoundingClientRect().top + 1 || atBottom)
+    this.currentSection = viewingActivities ? 'activites' : 'effectif'
   }
 
   /**

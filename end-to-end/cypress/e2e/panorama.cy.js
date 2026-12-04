@@ -53,10 +53,76 @@ describe("Panorama page", () => {
     cy.get(toolsButton).should("have.attr", "aria-expanded", "false");
   });
 
-  it("Should show 'Effectifs' and 'Données d'activité' tabs", () => {
-    cy.get(".panorama-container .header-panorama")
-      .should("contain.text", "Effectifs")
-      .and("contain.text", "Données d'activité");
+  it("Should navigate between Panorama sections by mouse and keyboard and follow manual scrolling", () => {
+    cy.viewport(1280, 720);
+    cy.intercept("POST", "**/activities/get-not-complete-activities").as("loadActivities");
+    cy.visit("/panorama");
+    cy.wait("@loadActivities");
+
+    cy.get('nav[aria-label="Sections du panorama"]').as("sectionNav");
+    cy.get("@sectionNav").find("button").should("have.length", 2);
+    cy.get("@sectionNav").contains("button", "Effectifs").as("workforce");
+    cy.get("@sectionNav").contains("button", "Données d'activité").as("activities");
+    cy.get("@workforce").should("have.attr", "aria-controls", "effectif");
+    cy.get("@activities").should("have.attr", "aria-controls", "activites");
+
+    const expectCurrent = (current, other) => {
+      cy.get(current).should("have.attr", "aria-current", "location");
+      cy.get(current).should("have.css", "border-top-color", "rgb(0, 0, 145)");
+      cy.get(current).should("have.css", "background-color", "rgb(255, 255, 255)");
+      cy.get(other).should("not.have.attr", "aria-current");
+      cy.get(other).should("have.css", "background-color", "rgb(227, 227, 253)");
+    };
+
+    expectCurrent("@workforce", "@activities");
+    cy.get("@activities").click();
+    expectCurrent("@activities", "@workforce");
+    cy.get("#activites").should("be.visible");
+
+    cy.get("@workforce").focus();
+    cy.focused().type("{enter}");
+    expectCurrent("@workforce", "@activities");
+    // Wait for the smooth scroll to finish before scrolling the container manually.
+    cy.get(".container-panorama").should(($content) => {
+      const content = $content[0];
+      const heading = content.querySelector("#effectif");
+      expect(heading.getBoundingClientRect().top).to.be.closeTo(content.getBoundingClientRect().top, 1);
+    });
+
+    cy.get(".container-panorama").scrollTo("bottom");
+    cy.get("@activities").should("have.attr", "aria-current", "location");
+    cy.get(".container-panorama").scrollTo("top");
+    cy.get("@workforce").should("have.attr", "aria-current", "location");
+  });
+
+  it("Should return to Effectifs when both sections almost fit in the viewport", () => {
+    cy.viewport(1280, 720);
+    cy.intercept("POST", "**/activities/get-not-complete-activities").as("loadActivities");
+    cy.visit("/panorama");
+    cy.wait("@loadActivities");
+    cy.document().then((doc) => doc.fonts.ready);
+
+    cy.get(".container-panorama").as("content");
+    cy.get("@content").then(($content) => {
+      const content = $content[0];
+      const win = content.ownerDocument.defaultView;
+      const overflow = content.scrollHeight - content.clientHeight;
+      cy.viewport(win.innerWidth, win.innerHeight + overflow - 10);
+    });
+    cy.get("@content").should(($content) => {
+      const content = $content[0];
+      const overflow = content.scrollHeight - content.clientHeight;
+      expect(overflow).to.be.greaterThan(0);
+      expect(overflow).to.be.lessThan(content.querySelector("panorama-alert").offsetHeight);
+    });
+
+    const buttons = 'nav[aria-label="Sections du panorama"] button';
+    cy.contains(buttons, "Données d'activité").click();
+    cy.contains(buttons, "Données d'activité").should("have.attr", "aria-current", "location");
+    cy.get("@content").its("0.scrollTop").should("be.greaterThan", 0);
+    cy.contains(buttons, "Effectifs").click();
+    cy.contains(buttons, "Effectifs").should("have.attr", "aria-current", "location");
+    cy.get("@content").its("0.scrollTop").should("equal", 0);
   });
 
   it("Should display the 3 'Effectifs' sections", () => {

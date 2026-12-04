@@ -72,6 +72,29 @@ describe("Test d'accés aux pages", () => {
     cy.get(toolsButton).should("have.attr", "aria-expanded", "false");
   };
 
+  const singleSectionCases = [
+    { readerId: 2.1, label: "Effectifs", section: "effectif", hidden: "activites" },
+    { readerId: 3.1, label: "Données d'activité", section: "activites", hidden: "effectif" },
+  ];
+
+  for (const { readerId, label, section, hidden } of singleSectionCases) {
+    it(`Panorama navigation with access only to ${label}`, () => {
+      setPermissionsAndRelogin([1.1, readerId, 8, 9, 10]);
+      cy.visit("/panorama");
+
+      cy.get('nav[aria-label="Sections du panorama"] button')
+        .should(($button) => {
+          expect($button).to.have.length(1);
+          expect($button.text().trim()).to.equal(label);
+          expect($button).to.have.attr("aria-current", "location");
+          expect($button).to.have.attr("aria-controls", section);
+        })
+        .click();
+      cy.get(`#${section}`).should("be.visible");
+      cy.get(`#${hidden}`).should("not.exist");
+    });
+  }
+
   it("User with access to specific pages should not have access to others", () => {
     cy.wrap(accessUrlList).each((access) => {
       if (access.url === undefined) {
@@ -88,6 +111,13 @@ describe("Test d'accés aux pages", () => {
 
       cy.visit(access.url);
       cy.location("pathname").should("include", access.url);
+
+      if (access.url === "/panorama") {
+        cy.get(".panorama-container").should("be.visible").within(() => {
+          cy.get('nav[aria-label="Sections du panorama"]').should("not.exist");
+          cy.get("#effectif, #activites").should("not.exist");
+        });
+      }
 
       cy.wrap(accessUrlList).each((otherAccess) => {
         if (

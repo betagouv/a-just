@@ -1,0 +1,37 @@
+@use '../../styles/utils' as utils;
+@use '../../styles/animations' as animations;
+
+:host {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid utils.$colors-lightBorder;
+}
+
+button {
+  height: auto;
+  padding: 10px 20px;
+  border: 1px solid transparent;
+  border-top-width: 2px;
+  border-radius: 0;
+  background-color: utils.$colors-cbluemiddle;
+  color: utils.$colors-primary;
+  font: 500 16px/normal Marianne, Arial, sans-serif;
+  white-space: normal;
+  cursor: pointer;
+  transition: filter animations.$duration-normal animations.$ease-default;
+
+  &:hover:not([aria-current]) {
+    filter: brightness(0.95);
+  }
+
+  &[aria-current] {
+    margin-bottom: -1px;
+    background-color: utils.$colors-white;
+    border-color: utils.$colors-primary utils.$colors-lightBorder utils.$colors-white;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #0a76f6;
+    outline-offset: 2px;
+  }
+}

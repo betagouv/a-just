@@ -10,21 +10,13 @@
   " [subtitleTemplate]="subTitle" class="content-margin-null print" [isLoading]="isLoading" [tours]="introSteps"
   [actionsRightTemplate]="userService.isLocalAdmin() ? actionsRight : undefined">
   <div class="panorama-container">
-    <div class="header-panorama" #header>
-      @if (userService.canViewVentilation()) {
-      <div class="effectifs" [ngClass]="{ selected: !titleSelectActivities }"
-        (click)="scrollTo('effectif', container, 40)">
-        Effectifs
-      </div>
-      }
-      @if (userService.canViewActivities()) {
-      <div class="activities" [ngClass]="{ selected: !userService.canViewVentilation() || titleSelectActivities }"
-        (click)="scrollTo('activites', container, 40)">
-        Données d'activité
-      </div>
-      }
-    </div>
-    <div class="container-panorama" #container>
+    @let sections = sectionItems();
+    @if (sections.length) {
+    <nav aj-section-nav class="header-panorama" aria-label="Sections du panorama" [items]="sections"
+      [current]="sections.length === 1 ? sections[0].id : currentSection"
+      (sectionSelect)="scrollToSection($event, container)"></nav>
+    }
+    <div class="container-panorama" #container (scroll)="updateCurrentSection(container)">
       <panorama-alert></panorama-alert>
       @if (userService.canViewVentilation()) {
       <div class="effectifs-panels">
