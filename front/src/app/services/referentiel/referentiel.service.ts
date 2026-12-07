@@ -8,7 +8,7 @@ import { ServerService } from '../http-server/server.service'
  * Contexte de visibilité porté par une page.
  * null sur les autres pages : le référentiel n'est pas filtré.
  */
-export type ReferentielPageVisibility = 'extractor' | 'cockpit' | 'activity'
+export type ReferentielPageVisibility = 'extractor-activites' | 'extractor-ventilation' | 'cockpit' | 'activity'
 
 /**
  * Service de centralisation des traitements lié au référentiel
@@ -84,12 +84,13 @@ export class ReferentielService {
 
   /**
    * Visibilité à demander pour une url.
-   * L'extracteur, le cockpit et les données d'activité ont chacun leur filtre.
+   * Les deux extracteurs, le cockpit et les données d'activité ont chacun leur filtre.
+   * Le tableau de bord charge l'extracteur des données d'activité : l'export de ventilation filtre côté API.
    * @param url
    */
   visibleInForUrl(url: string): ReferentielPageVisibility | null {
     const path = url.split(/[?#]/)[0]
-    if (path === '/dashboard' || path.startsWith('/dashboard/')) return 'extractor'
+    if (path === '/dashboard' || path.startsWith('/dashboard/')) return 'extractor-activites'
     if (path === '/cockpit' || path.startsWith('/cockpit/')) return 'cockpit'
     if (path === '/donnees-d-activite' || path.startsWith('/donnees-d-activite/')) return 'activity'
     return null

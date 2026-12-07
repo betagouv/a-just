@@ -63,7 +63,7 @@ export default (sequelizeInstance) => {
         defaultValue: true,
       },
       visible_in: {
-        // everywhere => partout ; extractor, cockpit, activity => contextes ciblés
+        // everywhere => partout ; extractor-activites, extractor-ventilation, cockpit, activity => contextes ciblés
         type: Sequelize.ARRAY(Sequelize.STRING(32)),
         allowNull: false,
         defaultValue: ['everywhere'],

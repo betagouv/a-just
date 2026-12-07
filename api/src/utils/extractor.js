@@ -1424,8 +1424,28 @@ function _valueOrDash(value) {
  * @param {Array} rows
  * @returns {Object|null}
  */
+function _emptySumRow(ref) {
+  return {
+    periode: null,
+    entrees: '-',
+    sorties: '-',
+    stock: '-',
+    originalEntrees: '-',
+    originalSorties: '-',
+    originalStock: '-',
+    idReferentiel: ref.id,
+    contentieux: {
+      id: ref.id,
+      code_import: ref.code_import ?? null,
+      label: ref.label ?? null,
+    },
+  }
+}
+
 function _toSumRow(ref, rows) {
-  if (!rows.length) return null
+  // Un contentieux visible dans l'extracteur reste dans l'onglet total,
+  // même si la juridiction n'a aucune activité sur la période.
+  if (!rows.length) return _emptySumRow(ref)
   const latest = _latestActivity(rows)
 
   return {

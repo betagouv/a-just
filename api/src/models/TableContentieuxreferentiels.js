@@ -3,7 +3,7 @@ import { Op } from 'sequelize'
 import {
   filterReferentielsByVisibility,
   normalizeReferentielVisibility,
-  REFERENTIEL_VISIBILITY_EXTRACTOR,
+  REFERENTIEL_VISIBILITY_EXTRACTOR_ACTIVITIES,
   referentielCAMappingIndex,
   referentielMappingIndex,
 } from '../constants/referentiel'
@@ -85,7 +85,7 @@ export default (sequelizeInstance, Model) => {
   /**
    * Retourne la liste du référentiel
    * @param {*} backupIds
-   * @param {string|null} visibleIn partout (everywhere), extracteur (extractor), cockpit (cockpit) ou données d'activité (activity)
+   * @param {string|null} visibleIn partout (everywhere), extracteur d'activité (extractor-activites), extracteur de ventilation (extractor-ventilation), cockpit (cockpit) ou données d'activité (activity)
    * @param {boolean} isJirs
    * @param {*} filterReferentielsId
    * @param {boolean} displayAll
@@ -323,7 +323,7 @@ export default (sequelizeInstance, Model) => {
         let current = byCode.get(extract.code)
 
         if (!current) {
-          const visibleIn = extract.extractorOnly ? [REFERENTIEL_VISIBILITY_EXTRACTOR] : undefined
+          const visibleIn = extract.extractorOnly ? [REFERENTIEL_VISIBILITY_EXTRACTOR_ACTIVITIES] : undefined
           const created = await Model.create(
             {
               label: extract.label,
@@ -386,13 +386,16 @@ export default (sequelizeInstance, Model) => {
           if (!byLabel.has(current.label)) byLabel.set(current.label, current)
         }
 
-        // On ne réduit la visibilité qu'à l'extracteur. L'absence du préfixe « 100. » ne la rouvre pas.
+        // Le préfixe « 100. » limite la visibilité à l'extracteur des données d'activité.
+        // L'extracteur des données de ventilation n'est pas actif. L'absence du préfixe ne rouvre pas la visibilité.
         if (extract.extractorOnly) {
           const currentVisibility = current.visible_in
-          const alreadyExtractorOnly =
-            Array.isArray(currentVisibility) && currentVisibility.length === 1 && currentVisibility[0] === REFERENTIEL_VISIBILITY_EXTRACTOR
-          if (!alreadyExtractorOnly) {
-            const visibleIn = [REFERENTIEL_VISIBILITY_EXTRACTOR]
+          const alreadyActivitiesOnly =
+            Array.isArray(currentVisibility) &&
+            currentVisibility.length === 1 &&
+            currentVisibility[0] === REFERENTIEL_VISIBILITY_EXTRACTOR_ACTIVITIES
+          if (!alreadyActivitiesOnly) {
+            const visibleIn = [REFERENTIEL_VISIBILITY_EXTRACTOR_ACTIVITIES]
             queueUpdate(current.id, { visible_in: visibleIn })
             current.visible_in = visibleIn
             deltaToUpdate.push({

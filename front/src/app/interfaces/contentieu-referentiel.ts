@@ -136,9 +136,9 @@ export interface ContentieuReferentielInterface {
    */
   helpUrl?: string | null
   /**
-   * Contextes de visibilité : partout, extracteur, cockpit ou données d'activité
+   * Contextes de visibilité : partout, extracteur d'activité, extracteur de ventilation, cockpit ou données d'activité
    */
-  visibleIn?: Array<'everywhere' | 'extractor' | 'cockpit' | 'activity'> | null
+  visibleIn?: Array<'everywhere' | 'extractor-activites' | 'extractor-ventilation' | 'cockpit' | 'activity'> | null
   /**
    * Possible gain sur le taux de complétion si complété par l'utilistateur
    */

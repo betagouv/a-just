@@ -172,7 +172,8 @@ export class ReferentielPage extends MainClass implements OnInit {
     checked: boolean,
   ) {
     const specifics: ReferentielVisibility[] = [
-      'extractor',
+      'extractor-activites',
+      'extractor-ventilation',
       'cockpit',
       'activity',
     ];

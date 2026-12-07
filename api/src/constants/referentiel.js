@@ -2,29 +2,34 @@ import { fixDecimal } from '../utils/number'
 
 /**
  * Visibilité d'un contentieux du référentiel.
- * everywhere = visible dans l'extracteur, le cockpit et les données d'activité.
+ * everywhere = visible dans les deux extracteurs, le cockpit et les données d'activité.
+ * extractor-activites = uniquement l'extracteur des données d'activité.
+ * extractor-ventilation = uniquement l'extracteur des données de ventilation.
  */
 export const REFERENTIEL_VISIBILITY_EVERYWHERE = 'everywhere'
-export const REFERENTIEL_VISIBILITY_EXTRACTOR = 'extractor'
+export const REFERENTIEL_VISIBILITY_EXTRACTOR_ACTIVITIES = 'extractor-activites'
+export const REFERENTIEL_VISIBILITY_EXTRACTOR_VENTILATION = 'extractor-ventilation'
 export const REFERENTIEL_VISIBILITY_COCKPIT = 'cockpit'
 export const REFERENTIEL_VISIBILITY_ACTIVITY = 'activity'
 
 export const REFERENTIEL_VISIBILITY_VALUES = [
   REFERENTIEL_VISIBILITY_EVERYWHERE,
-  REFERENTIEL_VISIBILITY_EXTRACTOR,
+  REFERENTIEL_VISIBILITY_EXTRACTOR_ACTIVITIES,
+  REFERENTIEL_VISIBILITY_EXTRACTOR_VENTILATION,
   REFERENTIEL_VISIBILITY_COCKPIT,
   REFERENTIEL_VISIBILITY_ACTIVITY,
 ]
 
 const REFERENTIEL_VISIBILITY_CONTEXTS = [
-  REFERENTIEL_VISIBILITY_EXTRACTOR,
+  REFERENTIEL_VISIBILITY_EXTRACTOR_ACTIVITIES,
+  REFERENTIEL_VISIBILITY_EXTRACTOR_VENTILATION,
   REFERENTIEL_VISIBILITY_COCKPIT,
   REFERENTIEL_VISIBILITY_ACTIVITY,
 ]
 
 /**
  * Normalise la visibilité enregistrée sur un contentieux.
- * null ou une sélection des 3 contextes devient « partout ».
+ * null ou une sélection des 4 contextes devient « partout ».
  * @param {*} value
  * @returns {string[]}
  */
@@ -53,7 +58,7 @@ export function normalizeReferentielVisibility(value) {
 /**
  * Indique si un contentieux est visible dans un contexte.
  * Sans contexte, tous les contentieux restent visibles.
- * « partout » est inclus dans l'extracteur, le cockpit et les données d'activité.
+ * « partout » est inclus dans les deux extracteurs, le cockpit et les données d'activité.
  * Une valeur absente (ancienne donnée) est traitée comme « partout ».
  * @param {*} visibleIn
  * @param {string|null} context

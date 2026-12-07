@@ -119,12 +119,13 @@ export function getIdsIndispo(list) {
   return idsIndispo
 }
 
-/** Préfixe de label qui limite la visibilité du contentieux à l'extracteur. */
+/** Préfixe de label qui limite la visibilité à l'extracteur des données d'activité. */
 export const EXTRACTOR_ONLY_LABEL_PREFIX = '100.'
 
 /**
  * Extraction des codes contenus dans un label.
- * Le préfixe « 100. » indique une visibilité limitée à l'extracteur et reste dans le code
+ * Le préfixe « 100. » limite la visibilité à l'extracteur des données d'activité
+ * (l'extracteur des données de ventilation n'est pas actif) et reste dans le code
  * d'import pour distinguer ce contentieux du code classique sans préfixe.
  * @param {*} label
  * @returns

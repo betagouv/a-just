@@ -103,6 +103,19 @@ describe('onglet total de l extracteur d activité', () => {
     assert.strictEqual(child.stock, -5)
   })
 
+  it('garde un contentieux visible sans aucune activité sur la période', () => {
+    const orphan = { id: 99, label: 'Suivi sous écrou', code_import: '100.9.2.13.' }
+    const sum = _buildSumTab([], [orphan])
+    const row = sum.find((item) => item.idReferentiel === 99)
+
+    assert.strictEqual(row.entrees, '-')
+    assert.strictEqual(row.originalEntrees, '-')
+    assert.strictEqual(row.sorties, '-')
+    assert.strictEqual(row.stock, '-')
+    assert.strictEqual(row.contentieux.label, 'Suivi sous écrou')
+    assert.strictEqual(row.contentieux.code_import, '100.9.2.13.')
+  })
+
   it('met un tiret lorsqu il n y a aucune valeur', () => {
     const [empty] = _buildSumTab([activity(11, JAN)], [social.childrens[0]])
 

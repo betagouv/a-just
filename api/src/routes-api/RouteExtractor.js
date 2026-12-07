@@ -27,7 +27,7 @@ import { generateHRIndexes } from '../utils/human-resource'
 import { loadHrVentilatedFromOtherBackups, loadOrWarmHR, printKeys } from '../utils/redis'
 import { getJob } from '../utils/jobStore'
 import { checkAbort, withAbortTimeout } from '../utils/abordTimeout'
-import { CET_LABEL, REFERENTIEL_VISIBILITY_EXTRACTOR } from '../constants/referentiel'
+import { CET_LABEL, REFERENTIEL_VISIBILITY_EXTRACTOR_ACTIVITIES, REFERENTIEL_VISIBILITY_EXTRACTOR_VENTILATION } from '../constants/referentiel'
 import { fixDecimal } from '../utils/number'
 
 /**
@@ -247,7 +247,7 @@ export default class RouteExtractor extends Route {
     const isJirs = await this.models.ContentieuxReferentiels.isJirs(backupIds)
     let referentiels = await this.models.ContentieuxReferentiels.getReferentiels(
       backupIds,
-      REFERENTIEL_VISIBILITY_EXTRACTOR,
+      REFERENTIEL_VISIBILITY_EXTRACTOR_ACTIVITIES,
       isJirs,
       undefined,
       undefined,
@@ -387,7 +387,7 @@ export default class RouteExtractor extends Route {
 
     const referentiels = await this.models.ContentieuxReferentiels.getReferentiels(
       backupIds,
-      REFERENTIEL_VISIBILITY_EXTRACTOR,
+      REFERENTIEL_VISIBILITY_EXTRACTOR_VENTILATION,
       true,
       undefined,
       false,
