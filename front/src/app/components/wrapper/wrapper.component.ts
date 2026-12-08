@@ -2,6 +2,7 @@ import {
   AfterViewInit,
   ApplicationRef,
   Component,
+  NgZone,
   computed,
   effect,
   ElementRef,
@@ -47,7 +48,7 @@ import { AppService } from '../../services/app/app.service'
 import { ServerService } from '../../services/http-server/server.service'
 import { ActivitiesService } from '../../services/activities/activities.service'
 import { UserInterface } from '../../interfaces/user-interface'
-import { addHTML } from '../../utils/js-pdf'
+import { addHTML, PDF_LAYOUT_SCALE, pdfCaptureScale } from '../../utils/js-pdf'
 import { waitForViewReady } from '../../utils/wait-for-view-ready'
 import { downloadFile } from '../../utils/system'
 import { MatIconModule } from '@angular/material/icon'
@@ -140,6 +141,7 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
   feedbackService = inject(FeedbackService)
   tourService = inject(TourService)
   appRef = inject(ApplicationRef)
+  ngZone = inject(NgZone)
 
   /**
    * DOM qui pointe sur le conteneur
@@ -535,13 +537,21 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
     const resolveExport = this.exportAsPdfPromiseResolve
 
     try {
-      await waitForViewReady(this.appRef)
+      await waitForViewReady(this.appRef, this.ngZone)
+
+      const bounds = element.getBoundingClientRect()
+      const cssWidth = Math.max(1, bounds.width)
+      const cssHeight = Math.max(1, element.scrollHeight, bounds.height)
+      const scale = pdfCaptureScale(cssWidth, cssHeight)
 
       const canvas = await html2canvas(element, {
-        scale: 1.5,
+        scale,
+        logging: false,
+        imageTimeout: 1500,
+        ignoreElements: (node) => node.classList?.contains('no-print') === true || node.tagName === 'IFRAME',
       })
-      var width = canvas.width
-      var height = canvas.height
+      const pageWidth = (canvas.width * PDF_LAYOUT_SCALE) / scale / 2
+      const pageHeight = (canvas.height * PDF_LAYOUT_SCALE) / scale / 2
       var doc
 
       if (comment) {
@@ -608,12 +618,12 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
         await addHTML(doc, htmlContainer)
         mainHtmlContainer.remove()
 
-        doc.addPage([width / 2, height / 2], width > height ? 'l' : 'p')
+        doc.addPage([pageWidth, pageHeight], pageWidth > pageHeight ? 'l' : 'p')
       } else {
-        doc = new jsPDF(width > height ? 'l' : 'p', 'px', [width / 2, height / 2], true)
+        doc = new jsPDF(pageWidth > pageHeight ? 'l' : 'p', 'px', [pageWidth, pageHeight], true)
       }
 
-      doc.addImage(canvas.toDataURL('image/jpeg', 1), 'JPEG', 0, 0, width / 2, height / 2, '', 'FAST')
+      doc.addImage(canvas.toDataURL('image/jpeg', 0.85), 'JPEG', 0, 0, pageWidth, pageHeight, '', 'FAST')
       doc.save(filename)
     } finally {
       if (!noPopup) {
