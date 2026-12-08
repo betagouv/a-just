@@ -180,13 +180,13 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
    * Intro JS Steps
    */
 
-  introSteps: IntroJSStep[] = this.userService.isTJ()
+  private baseIntroSteps: IntroJSStep[] = this.userService.isTJ()
     ? [
         {
           target: '#wrapper-contener',
           title: "Qu'est-ce que c'est ?",
           intro:
-            "Sur cet écran, retrouvez vos <b>données d'activité</b> : <b>entrées, sorties et stock</b> par contentieux et sous-contentieux. Ces données sont importées depuis vos logiciels métier chaque mois, et réactualisées automatiquement pour les mois précédents de l’année en cours et de l’année précédente.",
+            "Sur cet écran, retrouvez vos <b>données d'activité</b> : <b>entrées, sorties et stock</b> à l'échelle de l'arrondissement judiciaire et des sites, par contentieux et sous-contentieux. Ces données sont importées depuis vos logiciels métier chaque mois, et réactualisées automatiquement pour les mois précédents de l’année en cours et de l’année précédente. Pour les tribunaux de proximité, ces données se limitent aux sous-contentieux suivants : JAF, JCP.",
         },
         {
           target: '.date-selector',
@@ -222,7 +222,7 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
           intro:
             "Pour chaque sous-contentieux, vous pouvez :<ul><li><b>Vérifier</b> les données d'activité « logiciel », extraites à la fin de chaque mois par A-JUST des logiciels métiers utilisés par la " +
             (this.isTJ() ? 'juridiction' : "cour d'appel") +
-            '. Cette mention apparaît pour tous les sous-contentieux dont nous savons que nos remontées peuvent varier en comparaison avec vos données locales.</li><li><b>Compléter</b> manuellement si nécessaire les entrées, sorties et/ou stocks qui ne sont pas pré-alimentés pour disposer de données exhaustives.</li><li><b>A-JUSTer</b> la donnée logiciel si elle ne vous semble pas correcte. Une fois sur la page de complétion, vous pourrez saisir une nouvelle donnée, choisir de "confirmer" la donnée existante si elle vous paraît correcte ou la laisser comme telle par défaut.</li>',
+            '. Cette mention apparaît pour tous les sous-contentieux dont nous savons que nos remontées peuvent varier en comparaison avec vos données locales.</li><li><b>Compléter</b> manuellement si nécessaire les entrées, sorties et/ou stocks qui ne sont pas pré-alimentés pour disposer de données exhaustives.</li><li><b>A-JUSTer</b> la donnée logiciel si elle ne vous semble pas correcte. Une fois sur la page de complétion, vous pourrez saisir une nouvelle donnée, choisir de "confirmer" la donnée existante si elle vous paraît correcte ou la laisser comme telle par défaut. Vous ne pouvez A-JUSTer vos données qu\'au niveau d\'un TJ ou du TPRX et non à l\'échelle de l\'arrondissement.</li>',
           beforeLoad: async (intro: any) => {
             const subTools = document.querySelector('.item-grouped .group')
             if (subTools && subTools.getBoundingClientRect().height === 0) {
@@ -353,6 +353,46 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
             '<p>Consultez la vidéo ci-dessous pour plus de détails sur le fonctionnement de l\'écran des données d’activité.</p><video controls class="intro-js-video small-video"><source src="/assets/videos/ca-activite.mp4" type="video/mp4" /></video>',
         },
       ]
+
+  private cachedIntroSteps: IntroJSStep[] | null = null
+  private cachedIntroStepsKey = ''
+
+  /**
+   * Étapes adaptées au filtre : TPRX et arrondissement n'ont pas les mêmes écrans.
+   */
+  get introSteps(): IntroJSStep[] {
+    if (!this.userService.isTJ()) {
+      return this.baseIntroSteps
+    }
+
+    const arrondissement = this.humanResourceService.isArrondissement()
+    const limitedScope = arrondissement || this.humanResourceService.isTPRX()
+    const key = `${arrondissement}-${limitedScope}`
+    if (this.cachedIntroSteps && this.cachedIntroStepsKey === key) {
+      return this.cachedIntroSteps
+    }
+
+    const steps = this.baseIntroSteps
+      .filter((step) => {
+        if (step.title === 'Découvrir la fonctionnalité') return false
+        if (limitedScope && step.title === 'Le taux de complétude par contentieux') return false
+        if (arrondissement && step.title === 'Vérifier, compléter ou A-JUSTer : que faire ?') return false
+        return true
+      })
+      .map((step) => {
+        if (limitedScope && step.title === 'Le calendrier') {
+          return {
+            ...step,
+            intro: "Vous permet de visualiser les <b>données d'activité par mois</b> depuis 2021.",
+          }
+        }
+        return step
+      })
+
+    this.cachedIntroSteps = steps
+    this.cachedIntroStepsKey = key
+    return steps
+  }
 
   /**
    * Constructeur

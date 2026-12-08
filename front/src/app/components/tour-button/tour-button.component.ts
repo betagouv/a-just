@@ -1,4 +1,4 @@
-import { Component, Input, inject } from '@angular/core'
+import { AfterViewInit, Component, Input, OnChanges, inject } from '@angular/core'
 import { IntroJSStep, TourService } from '../../services/tour/tour.service'
 
 /**
@@ -12,7 +12,7 @@ import { IntroJSStep, TourService } from '../../services/tour/tour.service'
   templateUrl: './tour-button.component.html',
   styleUrls: ['./tour-button.component.scss'],
 })
-export class TourButtonComponent {
+export class TourButtonComponent implements AfterViewInit, OnChanges {
   /**
    * Service de gestion des tours
    */
@@ -32,6 +32,13 @@ export class TourButtonComponent {
   @Input() tours: IntroJSStep[] = []
 
   /**
+   * Le filtre (site, TPRX, arrondissement) peut changer les étapes sans recréer le bouton.
+   */
+  ngOnChanges() {
+    this.tourService.steps = this.tours
+  }
+
+  /**
    * Initialise le tour
    */
   ngAfterViewInit() {
@@ -42,6 +49,7 @@ export class TourButtonComponent {
    * Démarre le tour
    */
   startTour() {
+    this.tourService.steps = this.tours
     this.tourService.startPlayer()
   }
 }

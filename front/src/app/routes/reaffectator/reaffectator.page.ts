@@ -352,13 +352,13 @@ export class ReaffectatorPage extends MainClass implements OnInit, OnDestroy {
       target: '#wrapper-contener',
       title: 'À quoi sert le simulateur des affectations ?',
       intro:
-        '<p>Cet écran qui se présente comme le ventilateur en mode « nuit », c’est-à-dire simulation, vous permet <b>d’adapter finement l’affectation de vos effectifs, à ressources constantes</b>, sur les différents contentieux, <b>en visualisant instantanément l’impact de votre projet de réorganisation sur les délais de traitement du contentieux que vous voulez renforcer</b> mais aussi sur les autres matières que vous allez de ce fait nécessairement dégarnir.</p><p><b>Toutes vos actions sur cet écran n’ont aucun impact sur la ventilation actuelle de vos agents</b> : ce ne sont que des projections.</p>',
+        '<p>Cet écran qui se présente comme le ventilateur en mode « nuit », c’est-à-dire simulation, vous permet <b>d’adapter finement l’affectation de vos effectifs, pour la juridiction sélectionnée, à ressources constantes</b>, sur les différents contentieux, <b>en visualisant instantanément l’impact de votre projet de réorganisation sur les délais de traitement du contentieux que vous voulez renforcer</b> mais aussi sur les autres matières que vous allez de ce fait nécessairement dégarnir.</p><p><b>Toutes vos actions sur cet écran n’ont aucun impact sur la ventilation actuelle de vos agents</b> : ce ne sont que des projections.</p>',
     },
     {
       target: '#content .container .title',
       title: 'Choisissez la date et la catégorie d’agent',
       intro:
-        '<p>afin de déterminer <b>le champ d’application des hypothèses que vous allez jouer.</b> Comme dans le ventilateur, en modifiant la date dans le calendrier, vous affichez la liste <b>des agents présents selon leur catégorie ainsi que la ventilation de leur ETPT</b> sur les différents contentieux à la date choisie. Vous pouvez <b>filtrer par fonction ou contentieux</b> selon vos besoins.</p>',
+        '<p>afin de déterminer <b>le champ d’application des hypothèses que vous allez jouer.</b> Comme dans le ventilateur, en modifiant la date dans le calendrier, vous affichez la liste <b>des agents présents dans le site sélectionné ou à l\'échelle de l\'arrondissement, selon leur catégorie ainsi que la ventilation de leur ETPT</b> sur les différents contentieux à la date choisie. Vous pouvez <b>filtrer par fonction ou contentieux</b> selon vos besoins.</p>',
     },
     {
       target: '#content .container .title .search-bar',
@@ -369,13 +369,7 @@ export class ReaffectatorPage extends MainClass implements OnInit, OnDestroy {
       target: '#content .container .indicators',
       title: 'Vos indicateurs d’impact affichent',
       intro:
-        "<p>pour chaque contentieux, la situation à la date choisie : <ul><li>des <b>ETPT affectés</b></li><li> du <b>taux de couverture et du DTES exprimé en nombre de mois</b></li></ul> issue des <b>données d'activité</b> et <b>d’effectifs</b> enregistrées dans A-JUST. La projection sera d’autant plus précise et fine que vous aurez actualisé ces éléments, en fonction des informations dont vous disposez, dans le ventilateur et l'écran de données d’activité.<br/> Vous pouvez renseigner la <b>valeur cible d’ETPT</b> que vous souhaitez atteindre dans un contentieux.</p>",
-    },
-    {
-      target: '#wrapper-contener',
-      title: 'Découvrir la fonctionnalité',
-      intro:
-        '<p>Explorez notre vidéo explicative du "<b>simulateur des affectations</b>", orientée autour de deux cas d\'usage : <b>réagir à une diminution des ETPT disponibles</b> et <b>prioriser un contentieux pour en améliorer les délais de traitement</b>.</p><video controls class="intro-js-video"><source src="/assets/videos/video-reaffectateur.mp4" type="video/mp4" /></video>',
+        "<p>pour chaque contentieux, la situation à la date choisie : <ul><li>des <b>ETPT affectés</b> sur le site sélectionné ou à l'échelle de l'arrondissement</li><li>du <b>taux de couverture et du DTES exprimé en nombre de mois</b> issue des <b>données d'activité</b> et <b>d’effectifs</b> enregistrées dans A-JUST pour l'échelle de juridiction sélectionnée</li></ul> La projection sera d’autant plus précise et fine que vous aurez actualisé ces éléments, en fonction des informations dont vous disposez, dans le ventilateur et l'écran de données d’activité.<br/> Vous pouvez renseigner la <b>valeur cible d’ETPT</b> que vous souhaitez atteindre dans un contentieux.</p>",
     },
   ]
 

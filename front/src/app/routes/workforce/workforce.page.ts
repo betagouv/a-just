@@ -312,19 +312,19 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
   /**
    * Intro JS Steps
    */
-  introSteps: IntroJSStep[] = this.isTJ()
+  private baseIntroSteps: IntroJSStep[] = this.isTJ()
     ? [
         {
           target: '#wrapper-contener',
           title: 'A quoi sert le ventilateur ?',
           intro:
-            "En renseignant la situation de chacun des agents de votre juridiction dans une fiche individuelle, cette fonctionnalité vous permet de <b>visualiser en un coup d'œil et à la date de votre choix pour l'ensemble des agents du TJ leur ETPT réel et l'affectation de chacun</b> sur les différents contentieux.",
+            "En renseignant la situation de chacun des agents dans une fiche individuelle, cette fonctionnalité vous permet de <b>visualiser en un coup d'œil et à la date de votre choix l'ETPT réel de vos équipes et l'affectation de chacun</b> sur les différents contentieux du site sélectionné ou à l'échelle de l'arrondissement judiciaire.",
         },
         {
           target: '.header-list',
           title: 'Liste des contentieux',
           intro:
-            "Retrouvez ici la <b>liste des contentieux</b> traités par la juridiction et sur lesquels vos agents sont mobilisés. Une fois leur fiche individuelle renseignée, vous pourrez visualiser le <b>volume global d'ETPT</b> affecté par votre juridiction au <b>traitement de chaque type d'activité</b> par <b>catégorie d'agent</b>.",
+            "Retrouvez ici la <b>liste des contentieux</b> traités pour le site sélectionné et sur lesquels vos agents sont mobilisés. Une fois leur fiche individuelle renseignée, vous pourrez visualiser le <b>volume global d'ETPT</b> affecté au <b>traitement de chaque type d'activité</b> par <b>catégorie d'agent</b>.",
         },
         {
           target: '.step-3 > .title',
@@ -342,7 +342,7 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
           target: 'person-preview',
           title: 'Ajuster une fiche en cliquant directement sur celle-ci',
           intro:
-            "Vous pourrez ainsi modifier les <b>nom</b>, <b>prénom</b>, <b>matricule</b> et <b>date d'arrivée</b> ou de départ de la juridiction d'un agent, en saisissant les nouvelles valeurs directement dans les champs concernés. Vous aurez également la possibilité d'ajouter un commentaire et des indisponibilités.<br/><br/>Dans ces fiches agents, vous pourrez <b>renseigner ou modifier la répartition en pourcentage du temps de travail</b> de chaque agent sur les différents contentieux ou sous-contentieux qu'il traite.<br/><br/>Dès lors, plus besoin de faire de calculs d'ETPT en proportion du temps de travail ou de la <b>date d’arrivée</b> dans la juridiction : A-JUST s’en chargera pour vous !",
+            "Vous pourrez ainsi modifier les <b>nom</b>, <b>prénom</b>, <b>matricule</b> et <b>date d'arrivée</b> ou de départ de la juridiction d'un agent, en saisissant les nouvelles valeurs directement dans les champs concernés. Vous aurez également la possibilité d'ajouter un commentaire et des indisponibilités.<br/><br/>Dans ces fiches agents, vous pourrez <b>renseigner ou modifier la répartition en pourcentage du temps de travail</b> de chaque agent sur les différents contentieux ou sous-contentieux qu'il traite. Vous pourrez uniquement modifier l'activité de l'agent sur le site sélectionné.<br/><br/>Dès lors, plus besoin de faire de calculs d'ETPT en proportion du temps de travail ou de la <b>date d’arrivée</b> dans la juridiction : A-JUST s’en chargera pour vous !",
         },
         {
           target: '.search-zone',
@@ -354,7 +354,7 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
           target: '.add-collaborator',
           title: 'Ajouter un nouvel agent :',
           intro:
-            "Vous pouvez ajouter un agent s'il n'est pas dans les effectifs présents dans A-JUST. <br/><br/>Renseignez les informations demandées, une date d'arrivée et de départ lors que celle-ci est connue. Vous pouvez effectuer une première ventilation ; pensez à <b>vérifier que votre taux d'affectation est de 100%</b> à l’aide de la barre de remplissage située sous les contentieux.",
+            "Vous pouvez ajouter un agent s'il n'est pas dans les effectifs présents dans A-JUST. L'ajout doit être effectué sur le site correspondant et non à l'échelle de l'arrondissement judiciaire.<br/><br/>Renseignez les informations demandées, une date d'arrivée et de départ lors que celle-ci est connue. Vous pouvez effectuer une première ventilation ; pensez à <b>vérifier que votre taux d'affectation est de 100%</b> à l’aide de la barre de remplissage située sous les contentieux.",
         },
         {
           target: '.menu-item.tools',
@@ -429,6 +429,26 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
             "Téléchargeable dans chaque fiche agent, la <b>calculatrice</b> vous permet d'obtenir rapidement le pourcentage de temps de travail qu’un agent (magistrat, ou fonctionnaire) consacre à une activité.",
         },
       ]
+
+  private introStepsForTour: IntroJSStep[] | null = null
+  private introStepsHideAddAgent: boolean | null = null
+
+  /**
+   * Sur un arrondissement, le bouton d'ajout d'agent n'existe pas : l'étape correspondante est retirée.
+   */
+  get introSteps(): IntroJSStep[] {
+    const hideAddAgent = this.isTJ() && this.humanResourceService.isArrondissement()
+    if (this.introStepsForTour && this.introStepsHideAddAgent === hideAddAgent) {
+      return this.introStepsForTour
+    }
+
+    this.introStepsHideAddAgent = hideAddAgent
+    this.introStepsForTour = hideAddAgent
+      ? this.baseIntroSteps.filter((step) => step.target !== '.add-collaborator')
+      : this.baseIntroSteps
+    return this.introStepsForTour
+  }
+
   /**
    * Juridiction sélectionnée. Null si aucune ou si un arrondissement est affiché.
    */

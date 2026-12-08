@@ -452,7 +452,7 @@ export class SimulatorPage extends MainClass implements OnInit, OnDestroy, After
           target: '#content',
           title: 'Configurez votre hypothèse :',
           intro:
-            '<p>Commencez par choisir le type d’<b>effectifs</b> pour laquelle vous souhaitez jouer un scénario : les magistrats du siège ou les agents du greffe.</p><p>Ensuite, sélectionnez un <b>contentieux</b> dans le menu déroulant. Suivant votre besoin, vous pouvez affiner votre simulation en sélectionnant un sous-contentieux voire une fonction.</p>',
+            "<p>Vous pouvez configurer votre hypothèse à l'échelle de l'arrondissement judiciaire, du tribunal judiciaire ou du tribunal de proximité grâce au sélecteur en haut à gauche. Une fois votre choix réalisé, commencez par choisir le type d’<b>effectifs</b> pour laquelle vous souhaitez jouer un scénario : les magistrats du siège ou les agents du greffe.</p><p>Ensuite, sélectionnez un <b>contentieux</b> dans le menu déroulant. Suivant votre besoin, vous pouvez affiner votre simulation en sélectionnant un sous-contentieux voire une fonction.</p>",
           beforeLoad: async (intro: any) => {
             if (this.periodSelector) {
               const now = today()
@@ -531,7 +531,7 @@ export class SimulatorPage extends MainClass implements OnInit, OnDestroy, After
           target: 'body',
           title: 'Effectuer votre simulation :',
           intro:
-            '<p>Découvrez, en <b>vidéo</b>, comment jouer des scénarios alternatifs pour modifier vos trajectoires et apprécier les conséquences de changements à venir, subi ou choisis par la juridiction. </p><p>Nous vous y donnons également toutes les clés pour <b>analyser les résultats de ces simulations et prendre des décisions éclairées par leur impact prévisible.</b></p><video controls class="intro-js-video small-video"><source src="/assets/videos/simulez-votre-trajectoire-de-vol-avec-a-just.mp4" type="video/mp4" /></video>',
+            '<p>Découvrez, en <b>vidéo</b>, comment jouer des scénarios alternatifs pour modifier vos trajectoires et apprécier les conséquences de changements à venir, subi ou choisis par la juridiction. </p><p>Nous vous y donnons également toutes les clés pour <b>analyser les résultats de ces simulations et prendre des décisions éclairées par leur impact prévisible.</b></p>',
         },
       ]
     : [

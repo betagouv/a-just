@@ -150,7 +150,7 @@ export class PanoramaPage extends MainClass implements OnInit, OnDestroy, AfterV
       title: 'Panorama',
       intro:
         `Cette page vous offre un aperçu en un coup d'œil de la mise à jour des informations enregistrées dans l'espace ` +
-        (this.isTJ() ? 'du TJ' : 'de la CA') +
+        (this.isTJ() ? "de l'arrondissement, du TJ ou du TPRX en fonction du filtre sélectionné" : 'de la CA') +
         '.',
     },
     {
@@ -164,15 +164,16 @@ export class PanoramaPage extends MainClass implements OnInit, OnDestroy, AfterV
     {
       target: '.wordforce-composition',
       title: 'La composition des effectifs',
-      intro: 'À la date du jour. Vous pouvez aussi renseigner la CLE pour la comparer à votre situation actuelle.',
+      intro: this.isTJ()
+        ? "À la date du jour. Vous pouvez aussi renseigner la CLE du site ou à échelle de l'arrondissement pour la comparer à votre situation actuelle."
+        : 'À la date du jour. Vous pouvez aussi renseigner la CLE pour la comparer à votre situation actuelle.',
     },
     {
       target: '.records-update',
       title: 'Pourcentage et date de mise à jour',
-      intro:
-        `Ici, visualisez et <b>priorisez les tâches à effectuer</b>, pour vous ou vos équipes.<br/><br/>Veillez à ce que ces données soient à jour et actualisées afin de disposer d'une vision précise et fine de la mobilisation des ressources humaines dans la ` +
-        (this.isTJ() ? 'juridiction' : "cour d'appel") +
-        '.',
+      intro: this.isTJ()
+        ? `Ici, visualisez et <b>priorisez les tâches à effectuer</b>, pour vous ou vos équipes.<br/><br/>Veillez à ce que ces données soient à jour et actualisées afin de disposer d'une vision précise et fine de la mobilisation des ressources humaines dans le site sélectionné ou à l'échelle de l'arrondissement.`
+        : `Ici, visualisez et <b>priorisez les tâches à effectuer</b>, pour vous ou vos équipes.<br/><br/>Veillez à ce que ces données soient à jour et actualisées afin de disposer d'une vision précise et fine de la mobilisation des ressources humaines dans la cour d'appel.`,
     },
     {
       target: 'workforce-change',
@@ -201,8 +202,7 @@ export class PanoramaPage extends MainClass implements OnInit, OnDestroy, AfterV
     {
       target: 'activities-last-modifications',
       title: 'Dernières modifications',
-      intro:
-        `Effectuées sur vos données d'activité par les différents agents de la ` + (this.isTJ() ? 'juridiction' : "cour d'appel") + " utilisateurs d'A-JUST. ",
+      intro: "Effectuées sur vos données d'activité par les différents agents de l'arrondissement ou du site, utilisateurs d'A-JUST.",
     },
   ]
 
