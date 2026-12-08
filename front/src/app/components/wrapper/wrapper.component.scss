@@ -80,25 +80,6 @@
         }
     }
 
-    .content-popup {
-        margin-top: 16px;
-        margin-bottom: 24px;
-        display: flex;
-        align-self: center;
-
-        :first-child {
-            background-color: utils.$colors-primary;
-            color: utils.$colors-white;
-        }
-
-        button {
-            width: 80px;
-            height: 32px;
-            line-height: 32px;
-            margin: 8px;
-        }
-    }
-
     .wrapper-layout {
         display: flex;
         height: 100vh;

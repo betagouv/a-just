@@ -66,6 +66,7 @@ import { findHelpCenter } from '../../utils/help-center'
 import { TourButtonComponent } from '../tour-button/tour-button.component'
 import { IntroJSStep, TourService } from '../../services/tour/tour.service'
 import { PopinFeedbackComponent } from './popin-feedback/popin-feedback.component'
+import { LogoutPopupComponent } from '../logout-popup/logout-popup.component'
 import { FeedbackService } from '../../services/feedback/feedback.service'
 import { arrondissementLabel as formatArrondissementLabel, formatGroupLabel as formatArrondissementName } from '../../utils/arrondissement'
 
@@ -107,6 +108,7 @@ interface ExportPDFInterface {
     NewsComponent,
     FeedbackBannerComponent,
     PopinFeedbackComponent,
+    LogoutPopupComponent,
     MatIconModule,
     CommonModule,
     PopupComponent,

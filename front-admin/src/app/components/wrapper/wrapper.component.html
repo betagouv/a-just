@@ -19,7 +19,7 @@
       }
     </nav>
 
-    <button type="button" class="menu-item bottom disconnect sidebar-row" title="Déconnexion" (click)="onDisconnect()">
+    <button type="button" class="menu-item bottom disconnect sidebar-row" title="Déconnexion" (click)="openLogoutPopin()">
       <i class="nav-icon ri-logout-box-r-line" aria-hidden="true"></i>
       <span class="nav-label">Déconnexion</span>
     </button>
@@ -47,3 +47,7 @@
 </div>
 
 <ng-template #defaultActionTemplate></ng-template>
+
+@if (logoutPopin()) {
+<aj-logout-popup (confirm)="onDisconnect()" (cancel)="logoutPopin.set(false)"></aj-logout-popup>
+}

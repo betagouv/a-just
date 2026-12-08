@@ -296,13 +296,7 @@
         </div>
     </div>
     @if (popin) {
-    <aj-popup [closeIcon]="true" (onClose)="popin = false">
-        <p>Êtes-vous sûr de vouloir vous déconnecter ?</p>
-        <div class="content-popup">
-            <button (click)="onSelectAction('logout')">Oui</button>
-            <button (click)="popin = false">Non</button>
-        </div>
-    </aj-popup>
+    <aj-logout-popup (confirm)="onSelectAction('logout')" (cancel)="popin = false"></aj-logout-popup>
     }
 </div>
 

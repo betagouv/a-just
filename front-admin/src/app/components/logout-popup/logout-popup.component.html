@@ -1,0 +1,20 @@
+<div class="logout-backdrop" (click)="onCancel()">
+  <div class="logout-dialog" role="alertdialog" aria-modal="true" aria-labelledby="logout-popup-title"
+    aria-describedby="logout-popup-text" tabindex="-1" #dialog
+    (click)="$event.stopPropagation()">
+    <button type="button" class="logout-close" title="Fermer" aria-label="Fermer" (click)="onCancel()">
+      <span>Fermer</span>
+      <i class="ri-close-line" aria-hidden="true"></i>
+    </button>
+    <div class="logout-body">
+      <h2 id="logout-popup-title">
+        Se déconnecter
+      </h2>
+      <p id="logout-popup-text">Êtes-vous sûr de vouloir vous déconnecter ?</p>
+    </div>
+    <div class="logout-actions">
+      <button #cancelButton type="button" class="logout-button secondary" (click)="onCancel()">Annuler</button>
+      <button type="button" class="logout-button primary" (click)="onConfirm()">Se déconnecter</button>
+    </div>
+  </div>
+</div>

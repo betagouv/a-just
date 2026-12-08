@@ -16,6 +16,7 @@ import { CommonModule } from '@angular/common';
 import { UserService } from '../../services/user/user.service';
 import { AppService } from '../../services/app/app.service';
 import { USER_ROLE_SUPER_ADMIN } from '../../constants/roles';
+import { LogoutPopupComponent } from '../logout-popup/logout-popup.component';
 
 type MenuItem = {
   label: string;
@@ -90,7 +91,7 @@ const MENU: MenuItem[] = [
 @Component({
   selector: 'aj-wrapper',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, LogoutPopupComponent],
   templateUrl: './wrapper.component.html',
   styleUrls: ['./wrapper.component.scss'],
   host: { '(document:keydown.escape)': 'onSidebarEscape($event)' },
@@ -107,6 +108,7 @@ export class WrapperComponent extends MainClass implements OnInit, OnDestroy {
    */
   menu = signal<MenuItem[]>([]);
   readonly isPeeking = signal(false);
+  readonly logoutPopin = signal(false);
   readonly sidebarExpanded = computed(
     () => this.appService.isMenuOpen() || this.isPeeking()
   );
@@ -150,7 +152,16 @@ export class WrapperComponent extends MainClass implements OnInit, OnDestroy {
     this.dismissPeek();
   }
 
+  /**
+   * Ouvre la popin de confirmation de déconnexion
+   */
+  openLogoutPopin() {
+    this.dismissPeek();
+    this.logoutPopin.set(true);
+  }
+
   onDisconnect() {
+    this.logoutPopin.set(false);
     this.authService.onLogout().then(() => {
       this.router.navigate(['/']);
     });
