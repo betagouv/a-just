@@ -1,20 +1,37 @@
-<div class="menu">
-  <div class="images">
-    <img src="assets/images/Logo-Ministere_de_la_justice_2020.png" class="logo" />
-    <img src="assets/images/logo-ajust.png" class="logo-ajust" />
-  </div>
+<aside id="side-menu-bar" class="menu" [class.rail]="!appService.isMenuOpen()" [class.peek]="isPeeking()">
+  <div class="menu-surface" (pointerenter)="onSidebarEnter($event)" (pointerleave)="onSidebarLeave($event)"
+    (focusin)="onSidebarFocus($event)" (focusout)="onSidebarBlur($event)">
+    <div class="images">
+      <img src="assets/icons/bloc-marque/bloc-marque-white@2x.svg" class="logo" alt="Ministère de la Justice" />
+      <img src="assets/icons/logos/white-192x192@1x.svg" class="logo-ajust" alt="A-JUST" />
+    </div>
 
-  @for (item of menu; track item.path) {
-  <div class="menu-item">
-    <a [routerLink]="['/' + item.path]">
-      {{ item.label }}
-    </a>
+    <nav class="menu-scrollable" id="main-navigation" aria-label="Menu principal">
+      @for (item of menu(); track item.path) {
+      @let selected = isSelected(item);
+      <div class="menu-item top" [class.selected]="selected">
+        <a class="sidebar-row" [routerLink]="['/' + item.path]" (click)="onSelect()" [title]="item.label"
+          [attr.aria-current]="selected ? 'page' : null">
+          <i class="nav-icon" [ngClass]="item.icon" aria-hidden="true"></i>
+          <span class="nav-label">{{ item.label }}</span>
+        </a>
+      </div>
+      }
+    </nav>
+
+    <button type="button" class="menu-item bottom disconnect sidebar-row" title="Déconnexion" (click)="onDisconnect()">
+      <i class="nav-icon ri-logout-box-r-line" aria-hidden="true"></i>
+      <span class="nav-label">Déconnexion</span>
+    </button>
+    @let toggleLabel = appService.isMenuOpen() ? 'Réduire le menu' : isPeeking() ? 'Épingler le menu' : 'Déployer le menu';
+    <button type="button" class="menu-item bottom sidebar-row" (click)="toggleSidebar()" aria-controls="main-navigation"
+      [title]="toggleLabel" [attr.aria-expanded]="sidebarExpanded()">
+      <i class="nav-icon" [ngClass]="appService.isMenuOpen() ? 'ri-contract-left-line' : 'ri-expand-right-line'"
+        aria-hidden="true"></i>
+      <span class="nav-label">{{ toggleLabel }}</span>
+    </button>
   </div>
-  }
-  <div class="menu-item disconnect" (click)="onDisconnect()">
-    <p>Déconnexion</p>
-  </div>
-</div>
+</aside>
 
 <div class="contener">
   <div class="header">

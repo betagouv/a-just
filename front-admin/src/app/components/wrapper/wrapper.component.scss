@@ -1,31 +1,182 @@
 @use "../../styles/utils.scss" as utils;
+@use "../../styles/animations.scss" as animations;
 
 :host {
   display: flex;
-  height: 100%;
+  height: 100vh;
 }
 
 .menu {
-  width: 200px;
-  border-right: 1px solid rgba(utils.$colors-cblack, 0.2);
+  --menu-width: 222px;
+  --menu-icon-offset: 0px;
+  --menu-motion: #{animations.$duration-normal} #{animations.$ease-default};
+  --menu-bg: #{utils.$colors-white};
+  --menu-text: #{utils.$colors-cblack};
+  --menu-active: #{utils.$colors-primary};
+  --menu-hover: #f0f4fb;
+  --menu-border: #{utils.$colors-bgTag};
+  position: relative;
+  flex: none;
+  width: var(--menu-width);
+  min-height: 0;
+  z-index: 2;
+  transition: width var(--menu-motion);
 
-  .images {
-    display: flex;
-    align-items: center;
-    margin-bottom: 32px;
+  &.rail {
+    --menu-width: 72px;
+  }
 
-    >img {
-      width: 50%;
+  &.peek {
+    z-index: 200;
+
+    .menu-surface {
+      width: 222px;
+      box-shadow: 0 6px 18px rgba(0, 0, 18, 0.16);
     }
   }
 
-  .menu-item {
-    display: block;
-    padding: 16px 16px;
+  .menu-surface {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--menu-width);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--menu-bg);
+    color: var(--menu-text);
+    border-right: 1px solid var(--menu-border);
+    transition: width var(--menu-motion);
+  }
 
-    &.disconnect {
-      cursor: pointer;
+  button {
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+    height: auto;
+    line-height: inherit;
+    text-align: left;
+    background-color: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  :is(button, a):focus-visible {
+    outline: 2px solid #0a76f6;
+    outline-offset: -3px;
+  }
+
+  .images {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    // Même hauteur en mode réduit et déployé pour que les lignes ne bougent pas.
+    height: 128px;
+  }
+
+  // Les SVG incluent des marges transparentes autour des marques.
+  .logo,
+  .logo-ajust {
+    flex: none;
+    width: 45%;
+    height: 80px;
+    object-fit: cover;
+  }
+
+  .sidebar-row {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-columns: 24px minmax(0, 1fr);
+    grid-auto-columns: 16px;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding-inline: 16px;
+    overflow: hidden;
+    text-align: start;
+    transition: background-color var(--menu-motion);
+  }
+
+  .nav-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: opacity var(--menu-motion);
+  }
+
+  .menu-scrollable {
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .menu-item.top > a,
+  .menu-item.bottom {
+    padding-block: 12px;
+    color: inherit;
+    font-size: 16px;
+    line-height: 20px;
+    text-decoration: none;
+    white-space: nowrap;
+
+    &:hover {
+      background: var(--menu-hover);
     }
+  }
+
+  .menu-item.top.selected > a,
+  .menu-item.top > a[aria-current="page"] {
+    color: var(--menu-active);
+    font-weight: 500;
+  }
+
+  .menu-item.bottom {
+    flex: 0 0 56px;
+    border-top: 1px solid var(--menu-border);
+    font-size: 14px;
+  }
+
+  .nav-icon {
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    line-height: 1;
+    transform: translateX(var(--menu-icon-offset));
+    transition: transform var(--menu-motion);
+  }
+
+  &.rail:not(.peek) {
+    --menu-icon-offset: 8px;
+
+    .images {
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .logo {
+      width: 96px;
+      height: 56px;
+    }
+
+    .logo-ajust {
+      width: 82px;
+      height: 66px;
+    }
+
+    .nav-label {
+      opacity: 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    --menu-motion: 0s;
   }
 }
 
@@ -33,6 +184,8 @@
   flex: 1;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
 
   .content {
     padding: 24px;

@@ -337,7 +337,8 @@
         display: flex;
         align-items: center;
         justify-content: space-around;
-        padding-block: 8px;
+        // Même hauteur en mode réduit et déployé pour que les lignes ne bougent pas.
+        height: 128px;
     }
 
     .logo,
@@ -503,11 +504,9 @@
         --menu-icon-offset: 8px;
 
         .images {
-            height: 128px;
             flex-direction: column;
             justify-content: center;
             gap: 4px;
-            padding-block: 0;
         }
 
         // Les SVG incluent des marges transparentes autour des marques.
