@@ -527,12 +527,6 @@ export class SimulatorPage extends MainClass implements OnInit, OnDestroy, After
             position: 'bottom',
           },
         },
-        {
-          target: 'body',
-          title: 'Effectuer votre simulation :',
-          intro:
-            '<p>Découvrez, en <b>vidéo</b>, comment jouer des scénarios alternatifs pour modifier vos trajectoires et apprécier les conséquences de changements à venir, subi ou choisis par la juridiction. </p><p>Nous vous y donnons également toutes les clés pour <b>analyser les résultats de ces simulations et prendre des décisions éclairées par leur impact prévisible.</b></p>',
-        },
       ]
     : [
         {
