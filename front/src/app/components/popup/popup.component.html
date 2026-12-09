@@ -22,15 +22,15 @@
               class="{{ action.size ? action.size : 'small' }}"
               [ngClass]="{
                 'material-icons': action.type && action.type === 'icon',
-                'with-icon': action.icon,
+                'with-icon': action.iconClass,
                 red: action.red && action.red === true,
                 primary: !action.red,
                 fill: action.fill && action.fill === true,
                 outline: !action.fill,
               }"
             >
-              @if (action.icon) {
-                <span class="material-icons" aria-hidden="true">{{ action.icon }}</span>
+              @if (action.iconClass) {
+                <i [class]="action.iconClass" aria-hidden="true"></i>
               }
               {{ action.content }}
             </button>
@@ -42,15 +42,15 @@
               class="{{ action.size ? action.size : 'small' }}"
               [ngClass]="{
                 'material-icons': action.type && action.type === 'icon',
-                'with-icon': action.icon,
+                'with-icon': action.iconClass,
                 red: action.red && action.red === true,
                 primary: !action.red,
                 fill: action.fill && action.fill === true,
                 outline: !action.fill,
               }"
             >
-              @if (action.icon) {
-                <span class="material-icons" aria-hidden="true">{{ action.icon }}</span>
+              @if (action.iconClass) {
+                <i [class]="action.iconClass" aria-hidden="true"></i>
               }
               {{ action.content }}
             </button>

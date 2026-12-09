@@ -52,7 +52,10 @@
     <button (click)="onEditSituation()" class="outline small primary">Corriger</button>
     }
     @if (canRemoveSituation) {
-    <button (click)="onRemove.emit()" class="outline small red">Supprimer</button>
+    <button (click)="onRemove.emit()" class="outline small red with-icon">
+      <i class="ri-delete-bin-6-line" aria-hidden="true"></i>
+      Supprimer
+    </button>
     }
   </div>}
 </div>

@@ -17,6 +17,17 @@ button {
   white-space: nowrap;
   transition: all animations.$duration-normal animations.$ease-default;
 
+  &.with-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+
+    > i {
+      font-size: 16px;
+    }
+  }
+
   &.light {
     font-size: 16px;
 

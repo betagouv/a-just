@@ -45,7 +45,10 @@
     </button>
     <button class="primary light small outline no-print" (click)="editVentilation.emit(true)">Corriger</button>
     @if (canRemoveSituation) {
-    <button (click)="onRemove.emit()" class="light small outline red no-print">Supprimer</button>
+    <button (click)="onRemove.emit()" class="light small outline red no-print with-icon">
+      <i class="ri-delete-bin-6-line" aria-hidden="true"></i>
+      Supprimer
+    </button>
     }
     }
   </div>
