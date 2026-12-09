@@ -278,7 +278,7 @@
       @defer (on viewport; when duringPrint; prefetch on idle;) {
       <panel-activities [activities]="hr.currentActivities" [id]="hr.id" [header]="false" [selected]="true"
         class="dark-mode" (referentielChange)="updateHRReferentiel(hr, $event, mainIndex)"
-        [updateRefentielOnLoad]="false" [canSelectedTopReferentiel]="true"
+        [updateRefentielOnLoad]="false" [canSelectedTopReferentiel]="true" [showSubBackups]="false"
         [readonly]="!userService.canEditReaffectator()"></panel-activities>
       } @placeholder {
       <div class="flex-1"></div>
