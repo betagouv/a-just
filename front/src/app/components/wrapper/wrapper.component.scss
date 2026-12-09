@@ -268,7 +268,7 @@
     flex: none;
     width: var(--menu-width);
     min-height: 0;
-    z-index: 2;
+    z-index: 150;
     transition: width var(--menu-motion);
 
     &.rail {
@@ -449,6 +449,21 @@
 
     .menu-item.top.selected>a,
     .menu-item.top>a[aria-current="page"],
+    .menu-item.tools.selected {
+        position: relative;
+        background-color: var(--menu-hover);
+        color: var(--menu-active);
+        font-weight: 500;
+
+        &::before {
+            content: '';
+            position: absolute;
+            inset-block: 12px;
+            inset-inline-start: 7px;
+            border-inline-start: 2px solid currentColor;
+        }
+    }
+
     .menu-item.tools[aria-expanded="true"] {
         color: var(--menu-active);
         font-weight: 500;
@@ -563,6 +578,21 @@
 
         i {
             margin-left: 4px;
+        }
+    }
+
+    .tool-row[aria-current="page"] {
+        position: relative;
+        background-color: var(--menu-hover, #f0f4fb);
+        color: var(--menu-active, #{utils.$colors-primary});
+        font-weight: 500;
+
+        &::before {
+            content: '';
+            position: absolute;
+            inset-block: 8px;
+            inset-inline-start: 23px;
+            border-inline-start: 2px solid currentColor;
         }
     }
 

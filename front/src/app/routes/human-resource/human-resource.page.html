@@ -150,7 +150,7 @@
 <aj-popup class="overflow-visible" [actions]="[
       { id: 'close', content: 'Annuler' },
       { id: 'modify', content: 'Enregistrer', fill: true },
-    ]" [actionsLeft]="[{ id: 'delete', content: 'Supprimer' }]" [closeIcon]="true"
+    ]" [actionsLeft]="isEditingIndisponibility ? [{ id: 'delete', content: 'Supprimer', red: true, icon: 'delete_outline' }] : []" [closeIcon]="true"
   (onClose)="updateIndisponiblity = null" (selectedAction)="onEditIndisponibility($event)" [title]="
       updateIndisponiblity.id > 0 ? 'Modification de l\'indisponibilité' : 'Nouvelle indisponibilité'
     ">

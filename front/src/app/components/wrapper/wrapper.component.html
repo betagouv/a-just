@@ -15,10 +15,8 @@
             <div class="images">
                 <div class="logo white-mode block-marque-white" role="img" aria-label="Ministère de la Justice"></div>
                 <div class="logo dark-mode block-marque-dark" role="img" aria-label="Ministère de la Justice"></div>
-                <button type="button" class="logo-ajust white-mode logo-white" title="Déconnexion"
-                    aria-label="A-JUST · Déconnexion" (click)="openLogoutPopin()"></button>
-                <button type="button" class="logo-ajust dark-mode logo-dark" [title]="versionNumber"
-                    aria-label="A-JUST · Déconnexion" (click)="openLogoutPopin()"></button>
+                <div class="logo-ajust white-mode logo-white" role="img" aria-label="A-JUST"></div>
+                <div class="logo-ajust dark-mode logo-dark" role="img" aria-label="A-JUST" [title]="versionNumber"></div>
             </div>
 
             @if (hrBackups.length) {
@@ -121,6 +119,7 @@
                 }
                 <div class="menu-item tools-switcher">
                     <button #toolsButton type="button" class="menu-item tools sidebar-row" title="Outils"
+                        [class.selected]="isToolPageSelected()"
                         [attr.aria-expanded]="sidebarExpanded() ? openTools : toolsMenuTrigger.menuOpen"
                         [attr.aria-haspopup]="sidebarExpanded() ? null : 'menu'"
                         [attr.aria-controls]="sidebarExpanded() ? (openTools ? 'sidebar-tools-list' : null) : (toolsMenuTrigger.menuOpen ? toolsMenu.panelId : null)"
@@ -141,6 +140,7 @@
                                     <p class="tool-row-group" [title]="tool.label">
                                         @if (tool.kind === 'page') {
                                         <a mat-menu-item class="tool-row" [routerLink]="tool.path"
+                                            [attr.aria-current]="isSelected(tool) ? 'page' : null"
                                             (click)="onSelect(tool.path)">{{ tool.label }}</a>
                                         } @else if (tool.kind === 'document') {
                                         @let url = documentUrl(tool.id);
@@ -182,7 +182,8 @@
                         @for (tool of sidebarTools(); track tool.label) {
                         <p class="tool-row-group" [title]="tool.label">
                             @if (tool.kind === 'page') {
-                            <a class="tool-row" [routerLink]="tool.path" (click)="onSelect(tool.path)">{{ tool.label
+                            <a class="tool-row" [routerLink]="tool.path" [attr.aria-current]="isSelected(tool) ? 'page' : null"
+                                (click)="onSelect(tool.path)">{{ tool.label
                                 }}</a>
                             } @else if (tool.kind === 'document') {
                             @let url = documentUrl(tool.id);
@@ -215,6 +216,10 @@
                 </div>
                 }
             </nav>
+            <button type="button" class="menu-item bottom disconnect sidebar-row" title="Déconnexion" (click)="openLogoutPopin()">
+                <i class="nav-icon ri-logout-box-r-line" aria-hidden="true"></i>
+                <span class="nav-label">Déconnexion</span>
+            </button>
             @let toggleLabel = appService.isMenuOpen() ? 'Réduire le menu' : isPeeking() ? 'Épingler le menu' : 'Déployer le menu';
             <button type="button" class="menu-item bottom sidebar-row" (click)="toggleSidebar()" aria-controls="main-navigation"
                 [title]="toggleLabel" [attr.aria-expanded]="sidebarExpanded()">

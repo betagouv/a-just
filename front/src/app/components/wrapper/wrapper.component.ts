@@ -459,9 +459,13 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
    */
   isSelected(item: { path: string }) {
     const path = this.router.url.split(/[/?#]/)[1]
-    return item.path === path ||
+    return item.path.replace(/^\//, '') === path ||
       (item.path === 'ventilations' && path === 'resource-humaine') ||
       (item.path === 'simulateur' && (path === 'simulateur-sans-donnees' || path === 'reaffectateur'))
+  }
+
+  isToolPageSelected() {
+    return this.sidebarTools().some((tool) => tool.kind === 'page' && this.isSelected(tool))
   }
 
   /**

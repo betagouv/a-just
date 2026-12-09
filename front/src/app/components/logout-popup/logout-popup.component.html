@@ -1,7 +1,6 @@
 <div class="logout-backdrop" (click)="onCancel()">
   <div class="logout-dialog" role="alertdialog" aria-modal="true" aria-labelledby="logout-popup-title"
-    aria-describedby="logout-popup-text" tabindex="-1" #dialog
-    (click)="$event.stopPropagation()">
+    aria-describedby="logout-popup-text" tabindex="-1" #dialog (click)="$event.stopPropagation()">
     <button type="button" class="logout-close" title="Fermer" aria-label="Fermer" (click)="onCancel()">
       <span>Fermer</span>
       <i class="ri-close-line" aria-hidden="true"></i>

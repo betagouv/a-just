@@ -1,5 +1,16 @@
 @use '../../styles/utils.scss' as utils;
 
+.actions button.with-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+
+  .material-icons {
+    font-size: 16px;
+  }
+}
+
 :host ::ng-deep .content {
   color: utils.$colors-headerColor;
 }

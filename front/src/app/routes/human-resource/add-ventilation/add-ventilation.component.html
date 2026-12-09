@@ -216,9 +216,11 @@
         </div>
 
         @if(humanResourceService.ventilationLockedToCurrentBackup()) {
-        <p class="jurisdiction-lock">Vous modifiez uniquement l'affectation de {{ humanResourceService.hrBackupS()?.label }}.</p>
+        <p class="jurisdiction-lock">Vous modifiez uniquement l'affectation de {{
+          humanResourceService.hrBackupS()?.label }}.</p>
         }
-        @if(humanResourceService.juridictionGroupSelected() && !humanResourceService.ventilationLockedToCurrentBackup()) {
+        @if(humanResourceService.juridictionGroupSelected() && !humanResourceService.ventilationLockedToCurrentBackup())
+        {
         <!-- // Temp values waiting for the backend to provide the dynamic values -->
         <div class="arrondissement-header-container" #arrondissementHeader>
           @if(humanResourceService.juridictionGroupSelected()?.fullAccess) {
@@ -246,7 +248,8 @@
         <panel-activities [category]="getCategoryLabel()" [activities]="activities" [etp]="etp" [selected]="true"
           [indexSituation]="indexSituation" (referentielChange)="onNewReferentiel($event)" #panelActivities
           [forceToShowContentieuxDetail]="forceToShowContentieuxDetail" [isEdited]="isEdit" [showSubBackups]="false"
-          [filterBackupId]="backupIdSelected()" [referentielList]="tabReferentiel()" (activitiesChange)="onActivitiesChange($event)"
+          [filterBackupId]="backupIdSelected()" [referentielList]="tabReferentiel()"
+          (activitiesChange)="onActivitiesChange($event)"
           [forceErrorOnEditElement]="humanResourceService.juridictionGroupSelected() && backupIdSelected() === null ? 'Vous ne pouvez pas modifier la ventilation si vous avez sélectionné un arrondissement' : null"></panel-activities>
       </div>
       <div class="bottom-container" id="bottom-container" #bottomContainerTarget>
@@ -334,6 +337,13 @@
               </div>
             </div>
             }
+          </div>
+          }
+          @else {
+          <div class="no-indispo-content">
+            <p class="empty">
+              Pas d'indisponibilité en cours
+            </p>
           </div>
           }
           @if (indisponibilityError) {

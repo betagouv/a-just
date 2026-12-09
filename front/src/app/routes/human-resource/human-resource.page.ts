@@ -153,6 +153,7 @@ export class HumanResourcePage extends MainClass implements OnInit, OnDestroy {
    * Indispo en court d'édition
    */
   updateIndisponiblity: IndisponibilityDraft | null = null
+  isEditingIndisponibility = false
   /**
    * Référentiel des indispo
    */
@@ -695,6 +696,7 @@ export class HumanResourcePage extends MainClass implements OnInit, OnDestroy {
    * @param indispo
    */
   onAddIndispiniblity(indispo: RHActivityInterface | null = null) {
+    this.isEditingIndisponibility = indispo !== null
     this.updateIndisponiblity = indispo
       ? copy(indispo)
       : {

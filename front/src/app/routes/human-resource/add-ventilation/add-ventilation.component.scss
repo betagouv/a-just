@@ -505,6 +505,8 @@ input[type="number"] {
       border: solid 1px utils.$colors-lightBorder;
       background-color: utils.$colors-white;
       flex: 1;
+      display: flex;
+      flex-direction: column;
 
       .indispo-content {
         padding: 16px;
@@ -553,7 +555,21 @@ input[type="number"] {
           &:hover {
             background-color: utils.$colors-hoverLightColor;
           }
+        }
+      }
 
+      .no-indispo-content {
+        padding: 16px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+
+        .empty {
+          text-align: center;
+          font-size: 14px;
+          color: utils.$colors-cgray;
         }
       }
 

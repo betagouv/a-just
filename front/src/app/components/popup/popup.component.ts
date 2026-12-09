@@ -31,6 +31,7 @@ export interface ActionsInterface {
    * Texte du bouton
    */
   content: string
+  icon?: string
   /**
    * Id du bouton
    */
