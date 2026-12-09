@@ -1,3 +1,4 @@
+@use 'sass:color';
 @use '../../styles/utils.scss' as utils;
 
 :host {
@@ -39,9 +40,16 @@
     border-radius: 8px;
   }
 
-  &:not(.select-on-hover) .site-item.active {
-    background: utils.$colors-primary;
-    color: utils.$colors-white;
+  &:not(.select-on-hover) {
+    .site-item.active {
+      background: utils.$colors-primary;
+      color: utils.$colors-white;
+      cursor: default;
+    }
+
+    &:not(.is-locked) .site-item:not(.active):hover {
+      background: color.mix(utils.$colors-primary, utils.$colors-cbluemiddle, 12%);
+    }
   }
 
   &.select-on-hover:has(.site-item:hover) {
