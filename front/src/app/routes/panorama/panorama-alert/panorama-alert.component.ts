@@ -28,10 +28,12 @@ export class PanoramaAlertComponent {
   humanResourceService = inject(HumanResourceService)
 
   /**
-   * Tribunal judiciaire sélectionné, hors arrondissement et hors tribunal de proximité
+   * Libellé du tribunal sélectionné pour le texte d’accueil dédié
    */
-  isTjSite() {
-    return this.userService.isTJ() && !this.humanResourceService.isArrondissement() && !this.humanResourceService.isTPRX()
+  getSelectedTribunalLabel(): string | null {
+    if (this.humanResourceService.isTPRX()) return 'tribunal de proximité'
+    if (this.userService.isTJ() && !this.humanResourceService.isArrondissement()) return 'tribunal judiciaire'
+    return null
   }
 
   /**

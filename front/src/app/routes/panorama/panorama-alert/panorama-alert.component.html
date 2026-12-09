@@ -4,22 +4,11 @@
     <i class="material-icons">info</i>
   </span>
   <div class="description">
-    @if (humanResourceService.isTPRX()) {
+    @if (getSelectedTribunalLabel(); as tribunalLabel) {
     <p>Bienvenue dans A-JUST,</p>
     <p>
       Cette page vous offre un aperçu en un coup d’œil de la mise à jour des informations enregistrées dans l’espace
-      de votre tribunal de proximité.
-    </p>
-    <p>
-      La justesse des restitutions du ventilateur et du cockpit dépend de l'exhaustivité et de la fraîcheur des
-      données d'effectifs et d'activité pour le site sélectionné. Pensez à mettre à jour la situation de vos agents et à
-      vérifier régulièrement vos données d'activité !
-    </p>
-    } @else if (isTjSite()) {
-    <p>Bienvenue dans A-JUST,</p>
-    <p>
-      Cette page vous offre un aperçu en un coup d’œil de la mise à jour des informations enregistrées dans l’espace
-      de votre tribunal judiciaire.
+      de votre {{ tribunalLabel }}.
     </p>
     <p>
       La justesse des restitutions du ventilateur et du cockpit dépend de l'exhaustivité et de la fraîcheur des
