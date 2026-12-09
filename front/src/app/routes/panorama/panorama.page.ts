@@ -403,13 +403,6 @@ export class PanoramaPage extends MainClass implements OnInit, OnDestroy {
     this.isLoading = false
   }
 
-  // /**
-  //  * Récuperer le type de l'app
-  //  */
-  // getInterfaceType() {
-  //   return this.userService.interfaceType === 1 ? "cour d'appel" : 'tribunal judiciaire'
-  // }
-
   isTJ() {
     return this.userService.interfaceType !== 1
   }
