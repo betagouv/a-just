@@ -39,7 +39,12 @@
     border-radius: 8px;
   }
 
-  &:has(.site-item:hover) {
+  &:not(.select-on-hover) .site-item.active {
+    background: utils.$colors-primary;
+    color: utils.$colors-white;
+  }
+
+  &.select-on-hover:has(.site-item:hover) {
     .site-item:hover {
       background: utils.$colors-primary;
       color: utils.$colors-white;

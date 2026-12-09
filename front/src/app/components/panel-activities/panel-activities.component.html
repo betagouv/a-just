@@ -1,13 +1,15 @@
 @if (hasSeveralSites()) {
-<div class="sites-panel" [class.is-locked]="lockedBackupId !== null">
+<div class="sites-panel" [class.is-locked]="lockedBackupId !== null" [class.select-on-hover]="selectSiteOnHover">
   <button type="button" class="site-item all" [class.active]="displayedBackupId === null"
-    (mouseenter)="onSiteSelect(null)" (click)="onSiteSelect(null)">
+    [attr.aria-pressed]="displayedBackupId === null"
+    (mouseenter)="selectSiteOnHover && onSiteSelect(null)" (click)="onSiteSelect(null)">
     Tous les sites ({{ allSitesTagPercent | number: '1.0-2' }}%)
   </button>
   @for (backup of namedBackups(); track backup.id) {
   @let sitePercent = ((backupPercents[backup.id] || 0) | number: '1.0-2');
   <button type="button" class="site-item" [class.active]="displayedBackupId === backup.id"
-    [class.is-locked-target]="lockedBackupId === backup.id" (mouseenter)="onSiteSelect(backup.id)"
+    [class.is-locked-target]="lockedBackupId === backup.id" [attr.aria-pressed]="displayedBackupId === backup.id"
+    (mouseenter)="selectSiteOnHover && onSiteSelect(backup.id)"
     (click)="onSiteSelect(backup.id)">
     {{ backup.label }} ({{ sitePercent }}%)
   </button>

@@ -147,6 +147,7 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
    * Juridiction sélectionnée : le survol reste bloqué sur ce backup
    */
   @Input() lockedBackupId: number | null = null
+  @Input() selectSiteOnHover = true
   /**
    * Informe le parent d'une modification
    */
