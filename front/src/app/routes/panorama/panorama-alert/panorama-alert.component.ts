@@ -1,9 +1,10 @@
 
-import { Component, inject } from '@angular/core';
-import { UserService } from '../../../services/user/user.service';
+import { Component, inject } from '@angular/core'
+import { UserService } from '../../../services/user/user.service'
+import { HumanResourceService } from '../../../services/human-resource/human-resource.service'
 
 /**
- * Page de la liste des fiches (magistrats, greffier ...)
+ * Bandeau d'accueil du panorama
  */
 @Component({
   selector: 'panorama-alert',
@@ -14,28 +15,29 @@ import { UserService } from '../../../services/user/user.service';
 })
 export class PanoramaAlertComponent {
   /**
-   * Show hide this view
+   * Affiche ou masque le bandeau
    */
-  showPanel: boolean = true;
+  showPanel: boolean = true
   /**
-   * Interface type
+   * Service utilisateur
    */
-  interfaceType: string = '';
+  userService = inject(UserService)
   /**
-   * User service
+   * Service des effectifs
    */
-  userService = inject(UserService);
+  humanResourceService = inject(HumanResourceService)
+
   /**
-   * Constructor
+   * Tribunal judiciaire sélectionné, hors arrondissement et hors tribunal de proximité
    */
-  constructor() {
-    this.interfaceType = this.getInterfaceType()
+  isTjSite() {
+    return this.userService.isTJ() && !this.humanResourceService.isArrondissement() && !this.humanResourceService.isTPRX()
   }
 
-    /**
+  /**
    * Récuperer le type de l'app
    */
-    getInterfaceType() {
-      return this.userService.interfaceType === 1 ? "cour d'appel" : 'tribunal judiciaire'
-    }
+  getInterfaceType() {
+    return this.userService.isTJ() ? 'tribunal judiciaire' : "cour d'appel"
+  }
 }
