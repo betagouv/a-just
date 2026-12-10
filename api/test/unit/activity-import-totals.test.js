@@ -43,4 +43,24 @@ describe('totaux parent lors de l import d activite', () => {
     assert.strictEqual(totals.stock, null)
     assert.strictEqual(totals.original_stock, 513)
   })
+
+  it('laisse un contentieux 100. hors du total parent même s il est coché Compter', () => {
+    const rows = [
+      { contentieux_id: 91, entrees: 10, original_entrees: 10, sorties: 4, original_sorties: 4, stock: 6, original_stock: 6 },
+      { contentieux_id: 100, entrees: 237, original_entrees: 237, sorties: 1, original_sorties: 1, stock: 3, original_stock: 3 },
+    ]
+    const refs = [
+      { id: 91, compter: true, code_import: '9.1.' },
+      { id: 100, compter: true, code_import: '100.9.1.' },
+    ]
+
+    const totals = calculMainValuesFromChilds(rows, refs)
+
+    assert.strictEqual(totals.entrees, 10)
+    assert.strictEqual(totals.original_entrees, 10)
+    assert.strictEqual(totals.sorties, 4)
+    assert.strictEqual(totals.original_sorties, 4)
+    assert.strictEqual(totals.stock, 6)
+    assert.strictEqual(totals.original_stock, 6)
+  })
 })

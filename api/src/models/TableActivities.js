@@ -5,6 +5,7 @@ import { month, today } from '../utils/date'
 import { maxBy } from 'lodash'
 import { VALUE_QUALITY_OPTION, VALUE_QUALITY_TO_VERIFY } from '../constants/activities'
 import { REFERENTIEL_VISIBILITY_ACTIVITY } from '../constants/referentiel'
+import { isSpecificContentieux } from '../utils/referentiel'
 
 /**
  * Scripts intermediaires entre la table d'activités (entrees, sorties, stock)
@@ -1461,7 +1462,9 @@ export default (sequelizeInstance, Model) => {
       if (!ref) continue
 
       const childrens = ref.childrens || []
-      const countedIds = childrens.filter((child) => child.compter === true).map((child) => child.id)
+      const countedIds = childrens
+        .filter((child) => child.compter === true && !isSpecificContentieux(child.code_import))
+        .map((child) => child.id)
       const activities = countedIds.length
         ? await Model.findAll({
           where: { hr_backup_id: backupId, contentieux_id: countedIds },

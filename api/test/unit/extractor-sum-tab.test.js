@@ -103,6 +103,35 @@ describe('onglet total de l extracteur d activité', () => {
     assert.strictEqual(child.stock, -5)
   })
 
+  it('laisse un contentieux 100. hors du total de son niveau supérieur', () => {
+    const parent = {
+      id: 9,
+      label: 'JAP',
+      code_import: '9.',
+      childrens: [
+        { id: 91, compter: true, label: 'Milieu ouvert', code_import: '9.1.' },
+        { id: 100, compter: true, label: 'Décisions rendues', code_import: '100.9.1.' },
+      ],
+    }
+    const rows = _buildSumTab(
+      [
+        activity(91, JAN, { entrees: 10, originalEntrees: 10, sorties: 4, originalSorties: 4, stock: 6, originalStock: 6 }),
+        activity(100, JAN, { entrees: 237, originalEntrees: 237, sorties: 1, originalSorties: 1, stock: 3, originalStock: 3 }),
+      ],
+      [parent, ...parent.childrens],
+    )
+    const total = rows.find((item) => item.idReferentiel === 9)
+    const specific = rows.find((item) => item.idReferentiel === 100)
+
+    assert.strictEqual(total.entrees, 10)
+    assert.strictEqual(total.originalEntrees, 10)
+    assert.strictEqual(total.sorties, 4)
+    assert.strictEqual(total.stock, 6)
+    assert.strictEqual(specific.entrees, 237)
+    assert.strictEqual(specific.originalEntrees, 237)
+    assert.strictEqual(specific.stock, 3)
+  })
+
   it('garde un contentieux visible sans aucune activité sur la période', () => {
     const orphan = { id: 99, label: 'Suivi sous écrou', code_import: '100.9.2.13.' }
     const sum = _buildSumTab([], [orphan])

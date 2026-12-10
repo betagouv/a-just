@@ -123,6 +123,16 @@ export function getIdsIndispo(list) {
 export const EXTRACTOR_ONLY_LABEL_PREFIX = '100.'
 
 /**
+ * Contentieux spécifique (code « 100. »).
+ * Ses valeurs restent sur sa propre ligne et ne remontent pas dans un niveau supérieur.
+ * @param {*} codeImport
+ * @returns {boolean}
+ */
+export function isSpecificContentieux(codeImport) {
+  return typeof codeImport === 'string' && codeImport.startsWith(EXTRACTOR_ONLY_LABEL_PREFIX)
+}
+
+/**
  * Extraction des codes contenus dans un label.
  * Le préfixe « 100. » limite la visibilité à l'extracteur des données d'activité
  * (l'extracteur des données de ventilation n'est pas actif) et reste dans le code

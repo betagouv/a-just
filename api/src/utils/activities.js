@@ -1,3 +1,5 @@
+import { isSpecificContentieux } from './referentiel'
+
 /**
  * Cellule d'un fichier d'activité vers un entier, ou null si elle est vide.
  * « - », « 32.0 », « 1 234 » et « 1 548,0 » ne doivent pas faire échouer l'INSERT.
@@ -29,7 +31,8 @@ export const periodeFromImport = (value) => {
 }
 
 /**
- * Formalise les activités d'un contentieux en fonction de ses sous contentieux
+ * Formalise les activités d'un contentieux en fonction de ses sous contentieux.
+ * Un contentieux « 100. » est spécifique : il ne remonte pas dans le total parent.
  * @param {*} childs
  * @param {Array} referentiels sous-contentieux et leur option « Compter »
  * @returns
@@ -37,7 +40,11 @@ export const periodeFromImport = (value) => {
 export const calculMainValuesFromChilds = (childs, referentiels) => {
   // Les anciennes cases décochées ont été enregistrées à null, au lieu de false.
   // Number : un id texte et un id nombre ne doivent pas vider le total parent.
-  const countedIds = new Set(referentiels.filter((ref) => ref.compter === true).map((ref) => Number(ref.id)))
+  const countedIds = new Set(
+    referentiels
+      .filter((ref) => ref.compter === true && !isSpecificContentieux(ref.code_import))
+      .map((ref) => Number(ref.id)),
+  )
   childs = childs.filter((child) => countedIds.has(Number(child.contentieux_id)))
 
   const returnObject = {

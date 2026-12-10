@@ -17,7 +17,7 @@ import {
   today,
 } from '../utils/date'
 import { fixDecimal } from './number'
-import { fillMissingContentieux } from './referentiel'
+import { fillMissingContentieux, isSpecificContentieux } from './referentiel'
 /**
  * Tri par catégorie et par fonction
  * @param {*} a
@@ -1384,12 +1384,13 @@ function _activitiesByContentieux(activities) {
 
 /**
  * Total d'un contentieux parent pour un mois : uniquement les enfants « Compter ».
+ * Un contentieux « 100. » est spécifique et reste hors de ce total.
  * @param {Object} parent
  * @param {Map} byContentieux
  * @returns {Array}
  */
 function _parentMonthRows(parent, byContentieux) {
-  const counted = (parent.childrens || []).filter((child) => child.compter === true)
+  const counted = (parent.childrens || []).filter((child) => child.compter === true && !isSpecificContentieux(child.code_import))
   const byPeriode = new Map()
 
   for (const child of counted) {
@@ -1467,7 +1468,7 @@ function _toSumRow(ref, rows) {
 
 /**
  * Construit sumTab dans l'ordre des référentiels.
- * Le total d'un contentieux est la somme des sous-contentieux cochés « Compter ».
+ * Le total d'un contentieux est la somme des sous-contentieux cochés « Compter », hors codes « 100. ».
  * Entrées, sorties et stocks ajustés restent distincts des valeurs logiciel.
  * @param {Array} activities - Liste des activités groupées par contentieux
  * @param {Array} flatReferentielsList - Liste plate ordonnée des référentiels
