@@ -75,4 +75,29 @@ export const routes: Routes = [
       import('./groups/groups.page').then((mod) => mod.GroupsPage),
     canActivate: [authGuard],
   },
+  // TEMPORAIRE — mise en prod décembre 2026. À supprimer ensuite.
+  {
+    path: 'prod-decembre-2026',
+    loadComponent: () =>
+      import('./prod-decembre-2026/prod-decembre-2026.page').then(
+        (mod) => mod.ProdDecembre2026Page,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'prod-decembre-2026/import-effectifs',
+    loadComponent: () =>
+      import('./prod-decembre-2026/import-effectifs.page').then(
+        (mod) => mod.ImportEffectifsPage,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'prod-decembre-2026/mise-a-jour',
+    loadComponent: () =>
+      import('./prod-decembre-2026/mise-a-jour.page').then(
+        (mod) => mod.MiseAJourEffectifsPage,
+      ),
+    canActivate: [authGuard],
+  },
 ];

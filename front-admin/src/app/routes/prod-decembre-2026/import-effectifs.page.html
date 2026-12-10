@@ -1,0 +1,72 @@
+<aj-wrapper title="Importer les nouveaux effectifs">
+  <p class="back"><a routerLink="/prod-decembre-2026">Retour à la mise en prod décembre 2026</a></p>
+
+  <p class="intro">
+    Seules les lignes dont le <strong>codejur</strong> commence par <strong>TPR</strong> sont importées : ce sont les agents des tribunaux de proximité.
+    Si l’agent existe déjà, la recherche se fait en « contient » sur le matricule, parce que le matricule enregistré est concaténé avec le prénom.
+    Ses contentieux disponibles (situation en cours, contentieux ouvert sur le TPRX) sont alors déplacés vers ce TPRX.
+    Sinon la fiche est créée sur le TPRX avec l’ETP <strong>etp_t</strong>, la date d’arrivée, la posad et la fonction.
+  </p>
+
+  <div class="form">
+    <label for="effectifs-file">Fichier CSV ou Excel</label>
+    <input id="effectifs-file" #fileInput type="file" accept=".csv,.txt,.xlsx,.xls" [disabled]="running" />
+    <label class="option">
+      <input type="checkbox" [checked]="simulation" (change)="onSimulationChange($event)" [disabled]="running" />
+      Simulation : calculer le résultat sans rien modifier en base
+    </label>
+    <button type="button" (click)="onImport(fileInput)" [disabled]="running">
+      {{ simulation ? 'Lancer la simulation' : 'Lancer l’import' }}
+    </button>
+  </div>
+
+  @if (phase) {
+    <p class="phase">{{ phase }}</p>
+  }
+
+  @if (total) {
+    <div
+      class="progress"
+      role="progressbar"
+      [attr.aria-valuenow]="done"
+      aria-valuemin="0"
+      [attr.aria-valuemax]="total"
+      [attr.aria-valuetext]="done + ' agents sur ' + total"
+    >
+      <div class="progress-bar" [style.width.%]="percent"></div>
+    </div>
+    <p class="count">{{ done }} / {{ total }} agents ({{ percent }} %)</p>
+  }
+
+  @if (errorMessage) {
+    <p class="error">{{ errorMessage }}</p>
+  }
+
+  @if (results.length && !running) {
+    @if (reportIsSimulation) {
+      <p class="summary">
+        Simulation terminée, aucune fiche n’a été modifiée.
+        {{ createdCount }} création{{ createdCount > 1 ? 's' : '' }} prévue{{ createdCount > 1 ? 's' : '' }},
+        {{ movedCount }} déplacement{{ movedCount > 1 ? 's' : '' }} de contentieux,
+        {{ existingCount }} déjà présent{{ existingCount > 1 ? 's' : '' }},
+        {{ errorCount }} erreur{{ errorCount > 1 ? 's' : '' }}.
+      </p>
+    } @else {
+      <p class="summary">
+        {{ createdCount }} créé{{ createdCount > 1 ? 's' : '' }},
+        {{ movedCount }} avec contentieux déplacés,
+        {{ existingCount }} déjà présent{{ existingCount > 1 ? 's' : '' }},
+        {{ errorCount }} erreur{{ errorCount > 1 ? 's' : '' }}.
+      </p>
+    }
+    <button type="button" class="secondary" (click)="downloadReport()">Télécharger de nouveau le compte-rendu</button>
+  }
+
+  @if (recentLines.length) {
+    <ul class="log">
+      @for (item of recentLines; track $index) {
+        <li [class]="item.status">{{ item.line }}</li>
+      }
+    </ul>
+  }
+</aj-wrapper>
