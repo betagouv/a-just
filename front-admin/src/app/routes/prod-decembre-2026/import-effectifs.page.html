@@ -49,6 +49,7 @@
         {{ createdCount }} création{{ createdCount > 1 ? 's' : '' }} prévue{{ createdCount > 1 ? 's' : '' }},
         {{ movedCount }} déplacement{{ movedCount > 1 ? 's' : '' }} de contentieux,
         {{ existingCount }} déjà présent{{ existingCount > 1 ? 's' : '' }},
+        {{ skippedCount }} non créé{{ skippedCount > 1 ? 's' : '' }} (etp_t à 0),
         {{ errorCount }} erreur{{ errorCount > 1 ? 's' : '' }}.
       </p>
     } @else {
@@ -56,6 +57,7 @@
         {{ createdCount }} créé{{ createdCount > 1 ? 's' : '' }},
         {{ movedCount }} avec contentieux déplacés,
         {{ existingCount }} déjà présent{{ existingCount > 1 ? 's' : '' }},
+        {{ skippedCount }} non créé{{ skippedCount > 1 ? 's' : '' }} (etp_t à 0),
         {{ errorCount }} erreur{{ errorCount > 1 ? 's' : '' }}.
       </p>
     }

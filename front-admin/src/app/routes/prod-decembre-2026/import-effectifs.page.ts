@@ -11,7 +11,7 @@ import { spreadsheetToCsv } from './spreadsheet-to-csv';
 const BATCH_SIZE = 20;
 
 interface ImportResult {
-  status: 'created' | 'moved' | 'existing' | 'error';
+  status: 'created' | 'moved' | 'existing' | 'error' | 'skipped';
   line: string;
   url: string | null;
 }
@@ -56,6 +56,10 @@ export class ImportEffectifsPage {
 
   get errorCount() {
     return this.results.filter((item) => item.status === 'error').length;
+  }
+
+  get skippedCount() {
+    return this.results.filter((item) => item.status === 'skipped').length;
   }
 
   get recentLines() {
@@ -172,6 +176,7 @@ export class ImportEffectifsPage {
       `Contentieux déplacés${this.reportIsSimulation ? ' (prévision)' : ''} : ${this.movedCount}`,
       `Déjà présents, sans déplacement : ${this.existingCount}`,
       `Erreurs : ${this.errorCount}`,
+      `Non créés (etp_t à 0) : ${this.skippedCount}`,
       '',
       'Traitement',
       '----------',

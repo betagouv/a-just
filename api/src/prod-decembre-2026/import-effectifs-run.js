@@ -10,12 +10,15 @@ import {
   displayName,
   formatDay,
   isOpenEnded,
+  isZeroEtpT,
   matchFonction,
   matchTprx,
+  normalizeFonctionCode,
   parseEtp,
   parseFrenchDate,
   pickAgent,
   reportLine,
+  resolveDuplicateMatricules,
 } from './import-effectifs'
 
 const BATCH_LIMIT = 30
@@ -44,7 +47,8 @@ export async function loadImportContext(models) {
   ])
 
   const greffe = categories.find((item) => item.label === 'Greffe') || null
-  return { tprxList, fonctions, greffe }
+  const magistrat = categories.find((item) => item.label === 'Magistrat') || null
+  return { tprxList, fonctions, greffe, magistrat }
 }
 
 /**
@@ -127,11 +131,30 @@ export async function importOneAgent(models, row, context, frontUrl, options = {
   const kept = candidates.filter(
     (agent) => containsMatricule(agent.matricule, row.hmatricule) || containsMatricule(agent.registration_number, row.hmatricule),
   )
-  const { agent, ambiguous } = pickAgent(kept, identityOf(row))
 
-  if (ambiguous.length) {
-    const urls = ambiguous.map((item) => `#${item.id} ${agentUrl(frontUrl, item.id)}`).join(' ; ')
-    return errorResult(row, `plusieurs agents contiennent le matricule ${row.hmatricule} : ${urls}`, simulate)
+  let agent = null
+  if (kept.length >= 2) {
+    const situations = await models.HRSituations.findAll({
+      attributes: ['human_id'],
+      where: { human_id: { [Op.in]: kept.map((item) => item.id) } },
+      raw: true,
+      logging: false,
+    })
+    const resolved = resolveDuplicateMatricules(kept, situations.map((item) => item.human_id))
+    if (resolved.ambiguous.length) {
+      const urls = resolved.ambiguous.map((item) => `#${item.id} ${agentUrl(frontUrl, item.id)}`).join(' ; ')
+      const ignored = resolved.ignoredWithoutSituation
+        ? `${resolved.ignoredWithoutSituation} fiche${resolved.ignoredWithoutSituation > 1 ? 's' : ''} sans situation ignorée${resolved.ignoredWithoutSituation > 1 ? 's' : ''}. `
+        : ''
+      return errorResult(
+        row,
+        `${ignored}plusieurs fiches avec situation contiennent le matricule ${row.hmatricule}, aucun traitement : ${urls}`,
+        simulate,
+      )
+    }
+    agent = resolved.agent
+  } else if (kept.length === 1) {
+    agent = kept[0]
   }
 
   if (agent) return moveAgentContentieux(models, row, agent, matched.tprx, backupId, frontUrl, simulate)
@@ -294,6 +317,24 @@ async function moveAgentContentieux(models, row, agent, tprx, tprxBackupId, fron
 }
 
 async function createAgent(models, row, tprx, tprxBackupId, context, frontUrl, simulate) {
+  if (isZeroEtpT(row.etpT)) {
+    return {
+      status: 'skipped',
+      line: reportLine([
+        ...(simulate ? ['SIMULATION'] : []),
+        'IGNORÉ',
+        `ligne ${row.line}`,
+        displayName(row),
+        `matricule ${row.hmatricule}`,
+        tprx.label,
+        'etp_t à 0, fiche non créée',
+      ]),
+      backupIds: [],
+      url: null,
+      simulatedAgent: null,
+    }
+  }
+
   const arrival = parseFrenchDate(row.debut)
   if (!arrival) return errorResult(row, `date d'arrivée illisible (${row.debut || 'vide'})`, simulate)
 
@@ -301,19 +342,21 @@ async function createAgent(models, row, tprx, tprxBackupId, context, frontUrl, s
   const departure = end && !isOpenEnded(end) ? end : null
   const { etp, source } = parseEtp(row.etpT, row.posad)
   const etpValue = etp == null ? 0 : etp
-  const fonction = matchFonction(context.fonctions, row.fonction, row.fonctionNl, context.greffe?.id ?? null)
-  const categoryId = fonction?.category_id || context.greffe?.id || null
+  const isJuge = normalizeFonctionCode(row.fonction) === 'JLF'
+  const fonction = matchFonction(context.fonctions, row.fonction, row.fonctionNl, context.greffe?.id ?? null, context.magistrat?.id ?? null)
+  const categoryId = fonction?.category_id || (isJuge ? context.magistrat?.id : context.greffe?.id) || null
   const lastName = row.nomUsage || row.nom || row.nomMarital || ''
   const notes = []
   if (etp == null) notes.push(simulate ? 'etp_t et posad illisibles, etp serait enregistré à 0' : 'etp_t et posad illisibles, etp enregistré à 0')
   else notes.push(`etp ${etpValue} (${source})`)
   if (row.posad) notes.push(`posad ${row.posad}`)
-  if (fonction) notes.push(`fonction ${fonction.code || fonction.label}`)
+  if (fonction && isJuge) notes.push(`fonction ${fonction.label || fonction.code} (JLF)`)
+  else if (fonction) notes.push(`fonction ${fonction.code || fonction.label}`)
   else if (row.fonction || row.fonctionNl) {
     notes.push(`fonction ${row.fonction || row.fonctionNl} introuvable, fiche ${simulate ? 'serait créée' : 'créée'} sans fonction`)
   }
   else notes.push('fonction absente')
-  if (!categoryId) notes.push('catégorie Greffe introuvable')
+  if (!categoryId) notes.push(isJuge ? 'catégorie Magistrat introuvable' : 'catégorie Greffe introuvable')
   notes.push(`arrivée ${formatDay(arrival)}`)
   if (departure) notes.push(`départ ${formatDay(departure)}`)
   if (end && isOpenEnded(end)) notes.push('fin ouverte ignorée')

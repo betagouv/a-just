@@ -5,12 +5,14 @@ import {
   detectDelimiter,
   isOpenEnded,
   isTprCodejur,
+  isZeroEtpT,
   matchFonction,
   matchTprx,
   parseEtp,
   parseFrenchDate,
   pickAgent,
   readEffectifFile,
+  resolveDuplicateMatricules,
   tprxSearchLabels,
 } from '../../src/prod-decembre-2026/import-effectifs'
 
@@ -27,6 +29,9 @@ describe('import effectifs TPR décembre 2026', () => {
     const labels = tprxSearchLabels('TPR SAINT GERMAIN EN LAYE')
     assert.include(labels, 'TPRX SAINT GERMAIN EN LAYE')
     assert.include(labels, 'TPRX SAINT-GERMAIN-EN-LAYE')
+    assert.include(tprxSearchLabels('TPR VIRE'), 'TPRX VIRE NORMANDIE')
+    assert.include(tprxSearchLabels('TPR SAINT-DIE'), 'TPRX SAINT DIE DES VOSGES')
+    assert.include(tprxSearchLabels('TPR OLORON SAINTE MARIE'), 'TPRX OLORON STE MARIE')
   })
 
   it('retrouve le TPRX par son libellé normalisé', () => {
@@ -99,6 +104,34 @@ describe('import effectifs TPR décembre 2026', () => {
     assert.isNull(matchFonction(fonctions, '_NR', '', 2))
     assert.equal(matchFonction(fonctions, '', 'Greffier unique', 2), null)
     assert.equal(matchFonction([{ id: 3, code: 'X', label: 'Adjoint', category_id: 2 }], '', 'Adjoint', 2).id, 3)
+    const juges = [
+      { id: 10, code: 'J', label: 'Juge', category_id: 3 },
+      { id: 11, code: 'J', label: 'Autre', category_id: 9 },
+    ]
+    assert.equal(matchFonction(juges, 'JLF', '', 2, 3).id, 10)
+    assert.isTrue(isZeroEtpT('0'))
+    assert.isTrue(isZeroEtpT('0,0'))
+    assert.isFalse(isZeroEtpT(''))
+    assert.isFalse(isZeroEtpT('1'))
+  })
+
+  it('ne garde qu’une fiche avec situation quand le matricule est en double', () => {
+    const without = { id: 1, matricule: '100' }
+    const first = { id: 2, matricule: '100' }
+    const second = { id: 3, matricule: '100' }
+
+    const chosen = resolveDuplicateMatricules([without, first, second], [2])
+    assert.equal(chosen.agent.id, 2)
+    assert.lengthOf(chosen.ambiguous, 0)
+    assert.equal(chosen.ignoredWithoutSituation, 2)
+
+    const blocked = resolveDuplicateMatricules([first, second], [2, 3])
+    assert.isNull(blocked.agent)
+    assert.lengthOf(blocked.ambiguous, 2)
+
+    const none = resolveDuplicateMatricules([without, { id: 4 }], [])
+    assert.isNull(none.agent)
+    assert.lengthOf(none.ambiguous, 0)
   })
 
   it('filtre le fichier sur les agents TPR', async () => {

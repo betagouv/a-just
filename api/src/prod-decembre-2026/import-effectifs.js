@@ -8,6 +8,12 @@ import { posad as posadToEtp } from '../constants/hr'
 
 const OPEN_ENDED_YEAR = 2900
 const IGNORED_FONCTION = new Set(['', '_NR', 'NR', 'N/A', 'NA'])
+const JUGE_FONCTION_CODES = new Set(['JLF'])
+const PLACE_ALIASES = [
+  ['VIRE', 'VIRE NORMANDIE'],
+  ['SAINT DIE', 'SAINT DIE DES VOSGES'],
+  ['OLORON SAINTE MARIE', 'OLORON STE MARIE'],
+]
 
 /**
  * Le codejur d'un tribunal de proximité commence par TPR (TPR ou TPRX).
@@ -105,6 +111,7 @@ export function tprxSearchLabels(codejur, exceptions = juridictionLabelException
   const labels = new Set([primary])
   const primaryNorm = normalizeLabel(primary)
   const rawNorm = normalizeLabel(raw)
+  for (const alias of aliasLabels(primaryNorm)) labels.add(alias)
   for (const exception of exceptions) {
     const importNorm = normalizeLabel(exception.import)
     if (importNorm && (importNorm === primaryNorm || importNorm === rawNorm)) {
@@ -112,6 +119,23 @@ export function tprxSearchLabels(codejur, exceptions = juridictionLabelException
     }
   }
   return [...labels].filter(Boolean)
+}
+
+/**
+ * VIRE, SAINT DIE et OLORON SAINTE MARIE n'ont pas le même libellé dans A-JUST.
+ * @param {string} label
+ * @returns {string[]}
+ */
+export function aliasLabels(label) {
+  const norm = normalizeLabel(label)
+  const aliases = []
+  for (const [from, to] of PLACE_ALIASES) {
+    const source = normalizeLabel(from)
+    if (norm !== source && !norm.endsWith(` ${source}`)) continue
+    const prefix = norm.slice(0, norm.length - source.length)
+    aliases.push(normalizeLabel(`${prefix}${to}`))
+  }
+  return aliases
 }
 
 /**
@@ -266,6 +290,38 @@ export function pickAgent(candidates, identity) {
 }
 
 /**
+ * Plusieurs fiches pour un même matricule : seules celles qui ont une situation comptent.
+ * S'il en reste au moins deux, aucune n'est retenue.
+ * @param {Array<{ id: number }>} candidates
+ * @param {Array<number>} idsWithSituation
+ * @returns {{ agent: object | null, ambiguous: object[], ignoredWithoutSituation: number }}
+ */
+export function resolveDuplicateMatricules(candidates, idsWithSituation) {
+  const list = candidates || []
+  if (list.length < 2) {
+    return { agent: list[0] || null, ambiguous: [], ignoredWithoutSituation: 0 }
+  }
+
+  const withSituation = new Set((idsWithSituation || []).map(Number))
+  const kept = list.filter((agent) => withSituation.has(Number(agent.id)))
+  if (kept.length > 1) {
+    return { agent: null, ambiguous: kept, ignoredWithoutSituation: list.length - kept.length }
+  }
+  if (kept.length === 1) {
+    return { agent: kept[0], ambiguous: [], ignoredWithoutSituation: list.length - 1 }
+  }
+  return { agent: null, ambiguous: [], ignoredWithoutSituation: list.length }
+}
+
+/**
+ * Une fiche n'est pas créée quand etp_t vaut 0.
+ * @param {unknown} etpT
+ * @returns {boolean}
+ */
+export function isZeroEtpT(etpT) {
+  return parseNumber(etpT) === 0
+}
+/**
  * @param {string} code
  * @returns {string}
  */
@@ -278,13 +334,21 @@ export function normalizeFonctionCode(code) {
  * @param {string} code
  * @param {string} label
  * @param {number | null} greffeId
+ * @param {number | null} [magistratId]
  * @returns {{ id: number, code: string, label: string, category_id: number } | null}
  */
-export function matchFonction(fonctions, code, label, greffeId) {
-  const wanted = normalizeFonctionCode(code)
+export function matchFonction(fonctions, code, label, greffeId, magistratId = null) {
+  const original = normalizeFonctionCode(code)
+  const isJuge = JUGE_FONCTION_CODES.has(original)
+  const wanted = isJuge ? 'J' : original
   if (wanted && !IGNORED_FONCTION.has(wanted)) {
     const byCode = (fonctions || []).filter((item) => normalizeFonctionCode(item.code) === wanted)
     if (byCode.length) {
+      if (isJuge) {
+        return byCode.find((item) => magistratId != null && item.category_id === magistratId)
+          || byCode.find((item) => normalizeLabel(item.label) === 'JUGE')
+          || byCode[0]
+      }
       return byCode.find((item) => item.category_id === greffeId) || byCode[0]
     }
   }
