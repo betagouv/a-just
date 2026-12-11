@@ -8,7 +8,11 @@ import { posad as posadToEtp } from '../constants/hr'
 
 const OPEN_ENDED_YEAR = 2900
 const IGNORED_FONCTION = new Set(['', '_NR', 'NR', 'N/A', 'NA'])
-const JUGE_FONCTION_CODES = new Set(['JLF'])
+const FONCTION_ALIASES = {
+  JLF: { code: 'J', label: 'JUGE' },
+  'JUGE DU LIVRE FONCIER': { code: 'J', label: 'JUGE' },
+  VPCP: { code: 'VPCP', label: 'VICE-PRESIDENT CHARGE DES FONCTIONS DE JUGE DES CONTENTIEUX DE LA PROTECTION' },
+}
 const COLUMN_LOLFI = 11
 const COLUMN_FONCTION = 13
 const LOLFI_RULES = [
@@ -403,14 +407,17 @@ function fonctionMatches(item, wanted) {
  * @returns {{ id: number, code: string, label: string, category_id: number } | null}
  */
 export function matchFonction(fonctions, source, categoryId = null) {
-  const original = normalizeFonctionCode(source)
-  if (!original || IGNORED_FONCTION.has(original)) return null
-  const wanted = JUGE_FONCTION_CODES.has(original) ? 'J' : original
+  const original = normalizeLabel(source)
+  if (!original || IGNORED_FONCTION.has(normalizeFonctionCode(source))) return null
+  const alias = FONCTION_ALIASES[original]
+  const wanted = alias ? alias.code : original
   const found = (fonctions || []).filter((item) => fonctionMatches(item, wanted))
-  if (categoryId != null) return found.find((item) => item.category_id === categoryId) || null
-  if (JUGE_FONCTION_CODES.has(original)) {
-    return found.find((item) => normalizeLabel(item.label) === 'JUGE') || (found.length === 1 ? found[0] : null)
+  const inCategory = categoryId != null ? found.filter((item) => item.category_id === categoryId) : found
+  if (alias) {
+    const preferred = (items) => items.find((item) => normalizeLabel(item.label) === alias.label)
+    return preferred(inCategory) || preferred(found) || inCategory[0] || found[0] || null
   }
+  if (categoryId != null) return inCategory[0] || null
   return found.length === 1 ? found[0] : null
 }
 

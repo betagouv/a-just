@@ -116,6 +116,13 @@ describe('import effectifs TPR décembre 2026', () => {
       { id: 11, code: 'J', label: 'Autre', category_id: 9 },
     ]
     assert.equal(matchFonction(juges, 'JLF', 3).id, 10)
+    assert.equal(matchFonction(juges, 'Juge du livre foncier', 3).id, 10)
+    const vicePresidents = [
+      { id: 20, code: 'VPCP', label: 'Vice-Président chargé des fonctions de juge des contentieux de la protection', category_id: 3 },
+      { id: 21, code: 'VPCP', label: 'Autre', category_id: 3 },
+      { id: 22, code: 'VPCP', label: 'Vice-Président chargé des fonctions de juge des contentieux de la protection', category_id: 9 },
+    ]
+    assert.equal(matchFonction(vicePresidents, 'VPCP', 3).id, 20)
     assert.isTrue(isZeroEtpT('0'))
     assert.isTrue(isZeroEtpT('0,0'))
     assert.isFalse(isZeroEtpT(''))
