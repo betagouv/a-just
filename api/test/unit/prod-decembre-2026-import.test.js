@@ -13,6 +13,7 @@ import {
   pickAgent,
   readEffectifFile,
   resolveDuplicateMatricules,
+  resolveLolfi,
   tprxSearchLabels,
 } from '../../src/prod-decembre-2026/import-effectifs'
 
@@ -95,24 +96,66 @@ describe('import effectifs TPR décembre 2026', () => {
     assert.isFalse(contentieuxAvailableOnBackup([], 4))
   })
 
-  it('retrouve la fonction par son code, de préférence au greffe', () => {
+  it('retrouve la fonction dans la catégorie issue de la LOLFI', () => {
     const fonctions = [
-      { id: 1, code: 'B', label: 'Greffier', category_id: 2 },
+      { id: 1, code: 'B', label: 'B GREFFIER', category_id: 2 },
       { id: 2, code: 'B', label: 'Autre', category_id: 9 },
+      { id: 4, code: 'A GREFFIER', label: 'A GREFFIER', category_id: 2 },
+      { id: 5, code: 'DSGJ', label: 'DSGJ', category_id: 2 },
+      { id: 6, code: 'CB', label: 'CB', category_id: 2 },
+      { id: 7, code: 'CT', label: 'CT', category_id: 2 },
+      { id: 8, code: 'SA', label: 'SA', category_id: 2 },
+      { id: 9, code: 'Contractuel B', label: 'Contractuel B', category_id: 2 },
     ]
-    assert.equal(matchFonction(fonctions, 'b', '', 2).id, 1)
-    assert.isNull(matchFonction(fonctions, '_NR', '', 2))
-    assert.equal(matchFonction(fonctions, '', 'Greffier unique', 2), null)
-    assert.equal(matchFonction([{ id: 3, code: 'X', label: 'Adjoint', category_id: 2 }], '', 'Adjoint', 2).id, 3)
+    assert.equal(matchFonction(fonctions, 'B GREFFIER', 2).id, 1)
+    assert.equal(matchFonction(fonctions, 'A greffier', 2).id, 4)
+    assert.isNull(matchFonction(fonctions, '_NR', 2))
+    assert.isNull(matchFonction(fonctions, '', 2))
     const juges = [
       { id: 10, code: 'J', label: 'Juge', category_id: 3 },
       { id: 11, code: 'J', label: 'Autre', category_id: 9 },
     ]
-    assert.equal(matchFonction(juges, 'JLF', '', 2, 3).id, 10)
+    assert.equal(matchFonction(juges, 'JLF', 3).id, 10)
     assert.isTrue(isZeroEtpT('0'))
     assert.isTrue(isZeroEtpT('0,0'))
     assert.isFalse(isZeroEtpT(''))
     assert.isFalse(isZeroEtpT('1'))
+  })
+
+  it('déduit la catégorie et la fonction depuis la LOLFI, la colonne N prévaut', () => {
+    assert.deepEqual(resolveLolfi('Greffier', ''), {
+      categoryLabel: 'Greffe',
+      fonctionSource: 'B GREFFIER',
+      fonctionFrom: 'LOLFI',
+      known: true,
+    })
+    assert.deepEqual(resolveLolfi('Cadre greffier', ''), {
+      categoryLabel: 'Greffe',
+      fonctionSource: 'A GREFFIER',
+      fonctionFrom: 'LOLFI',
+      known: true,
+    })
+    assert.equal(resolveLolfi('Adjoint administratif', '').fonctionSource, 'CB')
+    assert.equal(resolveLolfi('Adjoint technique', '').fonctionSource, 'CT')
+    assert.equal(resolveLolfi('Contractuel B', '').fonctionSource, 'Contractuel B')
+    assert.equal(resolveLolfi('Directeur', '').fonctionSource, 'DSGJ')
+    assert.equal(resolveLolfi('Directeur principal', '').fonctionSource, 'DSGJ')
+    assert.equal(resolveLolfi('Secrétaire administratif', '').fonctionSource, 'SA')
+    assert.deepEqual(resolveLolfi('1er grade', ''), {
+      categoryLabel: 'Magistrat',
+      fonctionSource: '1er grade',
+      fonctionFrom: 'colonne L',
+      known: true,
+    })
+    assert.equal(resolveLolfi('2ème grade', '').categoryLabel, 'Magistrat')
+    assert.equal(resolveLolfi('3ème grade supérieur', '').categoryLabel, 'Magistrat')
+    const overridden = resolveLolfi('Greffier', 'JLF')
+    assert.equal(overridden.categoryLabel, 'Greffe')
+    assert.equal(overridden.fonctionSource, 'JLF')
+    assert.equal(overridden.fonctionFrom, 'colonne N')
+    assert.equal(resolveLolfi('1er grade', 'J').fonctionSource, 'J')
+    assert.isFalse(resolveLolfi('Inconnu', '').known)
+    assert.equal(resolveLolfi('Inconnu', '_NR').fonctionSource, '')
   })
 
   it('ne garde qu’une fiche avec situation quand le matricule est en double', () => {
@@ -153,5 +196,22 @@ describe('import effectifs TPR décembre 2026', () => {
     assert.equal(parsed.agents[0].codejur, 'TPR MEAUX')
     assert.equal(parsed.agents[0].line, 3)
     assert.equal(parsed.agents[1].etpT, '0,8')
+  })
+
+  it('lit l’info LOLFI en colonne L et la fonction en colonne N', async () => {
+    const header = Array.from({ length: 16 }, () => '')
+    header[1] = 'hmatricule'
+    header[7] = 'codejur'
+    header[15] = 'etp_t'
+    const row = Array.from({ length: 16 }, () => '')
+    row[1] = '555'
+    row[7] = 'TPR VIRE'
+    row[11] = 'Greffier'
+    row[13] = 'JLF'
+    row[15] = '1'
+    const parsed = await readEffectifFile([header.join(';'), row.join(';')].join('\n'))
+    assert.equal(parsed.agents[0].lolfi, 'Greffier')
+    assert.equal(parsed.agents[0].fonction, 'JLF')
+    assert.equal(parsed.agents[0].etpT, '1')
   })
 })

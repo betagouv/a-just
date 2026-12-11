@@ -2,13 +2,28 @@
  * TEMPORAIRE — mise en prod de décembre 2026.
  * Règles de l'import des agents TPR. Supprimer ce dossier une fois la mise en production terminée.
  */
-import { csvToArrayJson } from '../utils/csv'
+import { parse } from 'csv-parse'
 import { juridictionLabelExceptions } from '../constants/juridiction-type'
 import { posad as posadToEtp } from '../constants/hr'
 
 const OPEN_ENDED_YEAR = 2900
 const IGNORED_FONCTION = new Set(['', '_NR', 'NR', 'N/A', 'NA'])
 const JUGE_FONCTION_CODES = new Set(['JLF'])
+const COLUMN_LOLFI = 11
+const COLUMN_FONCTION = 13
+const LOLFI_RULES = [
+  ['1ER GRADE', 'Magistrat', ''],
+  ['2EME GRADE', 'Magistrat', ''],
+  ['3EME GRADE SUPERIEUR', 'Magistrat', ''],
+  ['ADJOINT ADMINISTRATIF', 'Greffe', 'CB'],
+  ['ADJOINT TECHNIQUE', 'Greffe', 'CT'],
+  ['CADRE GREFFIER', 'Greffe', 'A GREFFIER'],
+  ['CONTRACTUEL B', 'Greffe', 'Contractuel B'],
+  ['DIRECTEUR PRINCIPAL', 'Greffe', 'DSGJ'],
+  ['DIRECTEUR', 'Greffe', 'DSGJ'],
+  ['GREFFIER', 'Greffe', 'B GREFFIER'],
+  ['SECRETAIRE ADMINISTRATIF', 'Greffe', 'SA'],
+]
 const PLACE_ALIASES = [
   ['VIRE', 'VIRE NORMANDIE'],
   ['SAINT DIE', 'SAINT DIE DES VOSGES'],
@@ -330,33 +345,73 @@ export function normalizeFonctionCode(code) {
 }
 
 /**
- * @param {Array<{ id: number, code: string, label: string, category_id: number }>} fonctions
- * @param {string} code
- * @param {string} label
- * @param {number | null} greffeId
- * @param {number | null} [magistratId]
- * @returns {{ id: number, code: string, label: string, category_id: number } | null}
+ * Colonne L = info LOLFI : elle fixe la catégorie, et la fonction quand la colonne N est vide.
+ * Pour les grades magistrat, la fonction est le texte de la colonne L.
+ * Colonne N = fonction : si elle est renseignée, elle prévaut sur la colonne L.
+ * @param {string} lolfi
+ * @param {string} fonctionN
+ * @returns {{ categoryLabel: string | null, fonctionSource: string, fonctionFrom: string, known: boolean }}
  */
-export function matchFonction(fonctions, code, label, greffeId, magistratId = null) {
-  const original = normalizeFonctionCode(code)
-  const isJuge = JUGE_FONCTION_CODES.has(original)
-  const wanted = isJuge ? 'J' : original
-  if (wanted && !IGNORED_FONCTION.has(wanted)) {
-    const byCode = (fonctions || []).filter((item) => normalizeFonctionCode(item.code) === wanted)
-    if (byCode.length) {
-      if (isJuge) {
-        return byCode.find((item) => magistratId != null && item.category_id === magistratId)
-          || byCode.find((item) => normalizeLabel(item.label) === 'JUGE')
-          || byCode[0]
-      }
-      return byCode.find((item) => item.category_id === greffeId) || byCode[0]
+export function resolveLolfi(lolfi, fonctionN) {
+  const key = normalizeLabel(lolfi)
+  const rule = LOLFI_RULES.find(([name]) => name === key)
+  const columnN = String(fonctionN || '').trim()
+  const columnNCode = normalizeFonctionCode(columnN)
+  if (columnN && !IGNORED_FONCTION.has(columnNCode)) {
+    return {
+      categoryLabel: rule ? rule[1] : null,
+      fonctionSource: columnN,
+      fonctionFrom: 'colonne N',
+      known: Boolean(rule),
     }
   }
+  if (rule && rule[2]) {
+    return {
+      categoryLabel: rule[1],
+      fonctionSource: rule[2],
+      fonctionFrom: 'LOLFI',
+      known: true,
+    }
+  }
+  const columnL = String(lolfi || '').trim()
+  return {
+    categoryLabel: rule ? rule[1] : null,
+    fonctionSource: rule && columnL ? columnL : '',
+    fonctionFrom: rule && columnL ? 'colonne L' : '',
+    known: Boolean(rule),
+  }
+}
 
-  const wantedLabel = normalizeLabel(label)
-  if (!wantedLabel) return null
-  const byLabel = (fonctions || []).filter((item) => normalizeLabel(item.label) === wantedLabel)
-  return byLabel.length === 1 ? byLabel[0] : null
+/**
+ * @param {{ code?: string, label?: string }} item
+ * @param {string} wanted
+ * @returns {boolean}
+ */
+function fonctionMatches(item, wanted) {
+  const code = normalizeFonctionCode(item?.code)
+  const label = normalizeLabel(item?.label)
+  if (code === wanted || label === wanted) return true
+  if (wanted === 'B GREFFIER' && label === 'B GREFFIER') return true
+  if (wanted === 'B GREFFIER' && code === 'B' && label === 'B GREFFIER') return true
+  return false
+}
+
+/**
+ * @param {Array<{ id: number, code: string, label: string, category_id: number }>} fonctions
+ * @param {string} source
+ * @param {number | null} [categoryId]
+ * @returns {{ id: number, code: string, label: string, category_id: number } | null}
+ */
+export function matchFonction(fonctions, source, categoryId = null) {
+  const original = normalizeFonctionCode(source)
+  if (!original || IGNORED_FONCTION.has(original)) return null
+  const wanted = JUGE_FONCTION_CODES.has(original) ? 'J' : original
+  const found = (fonctions || []).filter((item) => fonctionMatches(item, wanted))
+  if (categoryId != null) return found.find((item) => item.category_id === categoryId) || null
+  if (JUGE_FONCTION_CODES.has(original)) {
+    return found.find((item) => normalizeLabel(item.label) === 'JUGE') || (found.length === 1 ? found[0] : null)
+  }
+  return found.length === 1 ? found[0] : null
 }
 
 /**
@@ -389,7 +444,25 @@ function cell(row, keys) {
  * @param {object} row
  * @param {number} line
  */
-export function normalizeRow(row, line) {
+function textCell(value) {
+  return value == null ? '' : String(value).trim()
+}
+
+function headerKey(value) {
+  return textCell(value)
+    .replace(/ /g, '_')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
+/**
+ * @param {object} row
+ * @param {number} line
+ * @param {string[]} [cells]
+ */
+export function normalizeRow(row, line, cells = []) {
+  const columns = Array.isArray(cells) ? cells : []
   return {
     line,
     hmatricule: normalizeMatricule(cell(row, ['hmatricule', 'matricule'])),
@@ -400,11 +473,36 @@ export function normalizeRow(row, line) {
     codejur: cell(row, ['codejur', 'code_jur']),
     debut: cell(row, ['debut', 'date_arrivee', 'date_aff']),
     fin: cell(row, ['fin', 'date_depart', 'date_sortie']),
-    fonction: cell(row, ['fonction']),
-    fonctionNl: cell(row, ['fonction_nl']),
+    lolfi: textCell(columns[COLUMN_LOLFI]),
+    fonction: textCell(columns[COLUMN_FONCTION]),
     posad: cell(row, ['posad']),
     etpT: cell(row, ['etp_t', 'etpt']),
   }
+}
+
+/**
+ * @param {string} data
+ * @param {string} delimiter
+ * @returns {Promise<string[][]>}
+ */
+function csvToMatrix(data, delimiter) {
+  return new Promise((resolve, reject) => {
+    parse(
+      String(data || ''),
+      {
+        columns: false,
+        skip_empty_lines: true,
+        delimiter,
+        trim: true,
+        bom: true,
+        relax_column_count: true,
+      },
+      (err, output) => {
+        if (err) reject(err)
+        else resolve(output)
+      },
+    )
+  })
 }
 
 /**
@@ -416,16 +514,27 @@ export async function readEffectifFile(file) {
     throw new Error('Déposez le classeur Excel depuis l’admin, ou exportez-le en CSV.')
   }
 
-  const rows = await csvToArrayJson(text, { delimiter: detectDelimiter(text) })
+  const matrix = await csvToMatrix(text, detectDelimiter(text))
+  if (!matrix.length) return { totalRows: 0, ignored: 0, agents: [] }
+
+  const first = matrix[0].map(headerKey)
+  const hasHeader = first.includes('hmatricule') || first.includes('matricule') || first.includes('codejur')
+  const header = hasHeader ? first : []
+  const dataRows = hasHeader ? matrix.slice(1) : matrix
   const agents = []
-  rows.forEach((row, index) => {
-    const normalized = normalizeRow(row, index + 2)
+
+  dataRows.forEach((cells, index) => {
+    const named = {}
+    header.forEach((key, column) => {
+      if (key && named[key] == null) named[key] = cells[column]
+    })
+    const normalized = normalizeRow(named, hasHeader ? index + 2 : index + 1, cells)
     if (isTprCodejur(normalized.codejur)) agents.push(normalized)
   })
 
   return {
-    totalRows: rows.length,
-    ignored: rows.length - agents.length,
+    totalRows: dataRows.length,
+    ignored: dataRows.length - agents.length,
     agents,
   }
 }

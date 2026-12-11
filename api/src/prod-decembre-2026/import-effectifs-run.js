@@ -13,12 +13,12 @@ import {
   isZeroEtpT,
   matchFonction,
   matchTprx,
-  normalizeFonctionCode,
   parseEtp,
   parseFrenchDate,
   pickAgent,
   reportLine,
   resolveDuplicateMatricules,
+  resolveLolfi,
 } from './import-effectifs'
 
 const BATCH_LIMIT = 30
@@ -342,21 +342,26 @@ async function createAgent(models, row, tprx, tprxBackupId, context, frontUrl, s
   const departure = end && !isOpenEnded(end) ? end : null
   const { etp, source } = parseEtp(row.etpT, row.posad)
   const etpValue = etp == null ? 0 : etp
-  const isJuge = normalizeFonctionCode(row.fonction) === 'JLF'
-  const fonction = matchFonction(context.fonctions, row.fonction, row.fonctionNl, context.greffe?.id ?? null, context.magistrat?.id ?? null)
-  const categoryId = fonction?.category_id || (isJuge ? context.magistrat?.id : context.greffe?.id) || null
+  const role = resolveLolfi(row.lolfi, row.fonction)
+  const categoryRecord = role.categoryLabel === 'Magistrat' ? context.magistrat : role.categoryLabel === 'Greffe' ? context.greffe : null
+  const categoryIdFromLolfi = categoryRecord?.id ?? null
+  const fonction = matchFonction(context.fonctions, role.fonctionSource, categoryIdFromLolfi)
+  const categoryId = categoryIdFromLolfi ?? fonction?.category_id ?? null
   const lastName = row.nomUsage || row.nom || row.nomMarital || ''
   const notes = []
   if (etp == null) notes.push(simulate ? 'etp_t et posad illisibles, etp serait enregistré à 0' : 'etp_t et posad illisibles, etp enregistré à 0')
   else notes.push(`etp ${etpValue} (${source})`)
   if (row.posad) notes.push(`posad ${row.posad}`)
-  if (fonction && isJuge) notes.push(`fonction ${fonction.label || fonction.code} (JLF)`)
-  else if (fonction) notes.push(`fonction ${fonction.code || fonction.label}`)
-  else if (row.fonction || row.fonctionNl) {
-    notes.push(`fonction ${row.fonction || row.fonctionNl} introuvable, fiche ${simulate ? 'serait créée' : 'créée'} sans fonction`)
-  }
-  else notes.push('fonction absente')
-  if (!categoryId) notes.push(isJuge ? 'catégorie Magistrat introuvable' : 'catégorie Greffe introuvable')
+  if (role.known) notes.push(`catégorie ${role.categoryLabel}`)
+  else if (row.lolfi) notes.push(`info LOLFI « ${row.lolfi} » inconnue, catégorie non déterminée`)
+  else notes.push('info LOLFI absente, catégorie non déterminée')
+  if (fonction) {
+    const origin = role.fonctionFrom === 'colonne N' ? ` (colonne N « ${row.fonction} »)` : role.fonctionFrom === 'colonne L' ? ' (colonne L)' : ''
+    notes.push(`fonction ${fonction.label || fonction.code}${origin}`)
+  } else if (role.fonctionSource) {
+    notes.push(`fonction ${role.fonctionSource} introuvable, fiche ${simulate ? 'serait créée' : 'créée'} sans fonction`)
+  } else notes.push('fonction absente')
+  if (role.known && !categoryId) notes.push(`catégorie ${role.categoryLabel} introuvable`)
   notes.push(`arrivée ${formatDay(arrival)}`)
   if (departure) notes.push(`départ ${formatDay(departure)}`)
   if (end && isOpenEnded(end)) notes.push('fin ouverte ignorée')
