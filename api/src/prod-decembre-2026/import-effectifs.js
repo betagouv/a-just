@@ -12,6 +12,9 @@ const FONCTION_ALIASES = {
   JLF: { code: 'J', label: 'JUGE' },
   'JUGE DU LIVRE FONCIER': { code: 'J', label: 'JUGE' },
   VPCP: { code: 'VPCP', label: 'VICE-PRESIDENT CHARGE DES FONCTIONS DE JUGE DES CONTENTIEUX DE LA PROTECTION' },
+  'GREFFIER (TOUS GRADES)': { code: 'B GREFFIER', label: 'B GREFFIER' },
+  'SECRETAIRE ADMINISTRATIF JUSTICE DE PROXIMITE': { code: 'SA', label: 'SA' },
+  'CONTRACTUEL C JUSTICE DE PROXIMITE': { code: 'CONT C JP', label: 'CONTRACTUEL C JUSTICE DE PROXIMITE' },
 }
 const COLUMN_LOLFI = 11
 const COLUMN_FONCTION = 13
@@ -26,7 +29,10 @@ const LOLFI_RULES = [
   ['DIRECTEUR PRINCIPAL', 'Greffe', 'DSGJ'],
   ['DIRECTEUR', 'Greffe', 'DSGJ'],
   ['GREFFIER', 'Greffe', 'B GREFFIER'],
+  ['GREFFIER (TOUS GRADES)', 'Greffe', 'B GREFFIER'],
   ['SECRETAIRE ADMINISTRATIF', 'Greffe', 'SA'],
+  ['SECRETAIRE ADMINISTRATIF JUSTICE DE PROXIMITE', 'Greffe', 'SA'],
+  ['CONTRACTUEL C JUSTICE DE PROXIMITE', 'Greffe', 'CONT C JP'],
 ]
 const PLACE_ALIASES = [
   ['VIRE', 'VIRE NORMANDIE'],
@@ -72,6 +78,10 @@ export function normalizeMatricule(value) {
  * @param {unknown} value
  * @returns {string}
  */
+function fonctionKey(value) {
+  return normalizeLabel(value).replace(/\s*\(\d+\)\s*$/, '').trim()
+}
+
 export function normalizeLabel(value) {
   return String(value || '')
     .normalize('NFD')
@@ -170,6 +180,20 @@ export function matchTprx(tprxList, codejur) {
     return { tprx: null, error: `plusieurs TPRX correspondent à ${codejur} : ${found.map((item) => item.label).join(', ')}` }
   }
   return { tprx: null, error: `TPRX introuvable pour le codejur ${codejur}` }
+}
+
+/**
+ * L'arrondissement d'une juridiction est son tribunal parent, ou elle-même s'il n'y en a pas.
+ * Le TPRX en fait partie quand ce tribunal est son parent.
+ * @param {{ id: number, parent_id?: number | null } | null} agentJuridiction
+ * @param {{ parent_id?: number | null } | null} tprx
+ * @returns {boolean}
+ */
+export function tprBelongsToArrondissement(agentJuridiction, tprx) {
+  if (!agentJuridiction || !tprx || tprx.parent_id == null) return false
+  const arrondissementId = agentJuridiction.parent_id || agentJuridiction.id
+  if (arrondissementId == null) return false
+  return Number(tprx.parent_id) === Number(arrondissementId)
 }
 
 /**
@@ -357,7 +381,7 @@ export function normalizeFonctionCode(code) {
  * @returns {{ categoryLabel: string | null, fonctionSource: string, fonctionFrom: string, known: boolean }}
  */
 export function resolveLolfi(lolfi, fonctionN) {
-  const key = normalizeLabel(lolfi)
+  const key = fonctionKey(lolfi)
   const rule = LOLFI_RULES.find(([name]) => name === key)
   const columnN = String(fonctionN || '').trim()
   const columnNCode = normalizeFonctionCode(columnN)
@@ -407,7 +431,7 @@ function fonctionMatches(item, wanted) {
  * @returns {{ id: number, code: string, label: string, category_id: number } | null}
  */
 export function matchFonction(fonctions, source, categoryId = null) {
-  const original = normalizeLabel(source)
+  const original = fonctionKey(source)
   if (!original || IGNORED_FONCTION.has(normalizeFonctionCode(source))) return null
   const alias = FONCTION_ALIASES[original]
   const wanted = alias ? alias.code : original

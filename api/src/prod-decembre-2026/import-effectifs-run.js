@@ -19,6 +19,7 @@ import {
   reportLine,
   resolveDuplicateMatricules,
   resolveLolfi,
+  tprBelongsToArrondissement,
 } from './import-effectifs'
 
 const BATCH_LIMIT = 30
@@ -29,7 +30,7 @@ const BATCH_LIMIT = 30
 export async function loadImportContext(models) {
   const [tprxList, fonctions, categories] = await Promise.all([
     models.TJ.findAll({
-      attributes: ['id', 'label', 'backup_id', 'type'],
+      attributes: ['id', 'label', 'backup_id', 'type', 'parent_id'],
       where: { type: 'TPRX' },
       raw: true,
       logging: false,
@@ -157,7 +158,11 @@ export async function importOneAgent(models, row, context, frontUrl, options = {
     agent = kept[0]
   }
 
-  if (agent) return moveAgentContentieux(models, row, agent, matched.tprx, backupId, frontUrl, simulate)
+  if (agent) {
+    const outside = await tprOutsideArrondissement(models, row, agent, matched.tprx, frontUrl, simulate)
+    if (outside) return outside
+    return moveAgentContentieux(models, row, agent, matched.tprx, backupId, frontUrl, simulate)
+  }
 
   if (simulate) {
     const planned = pickAgent((options.simulated || []).map(simulatedCandidate), identityOf(row))
@@ -185,6 +190,30 @@ export async function importOneAgent(models, row, context, frontUrl, options = {
   }
 
   return createAgent(models, row, matched.tprx, backupId, context, frontUrl, simulate)
+}
+
+async function tprOutsideArrondissement(models, row, agent, tprx, frontUrl, simulate) {
+  const url = agentUrl(frontUrl, agent.id)
+  const agentTjs = agent.backup_id
+    ? await models.TJ.findAll({
+      attributes: ['id', 'label', 'parent_id', 'backup_id'],
+      where: { backup_id: agent.backup_id },
+      raw: true,
+      logging: false,
+    })
+    : []
+
+  if (agentTjs.some((tj) => tprBelongsToArrondissement(tj, tprx))) return null
+
+  const fiche = agentTjs.map((tj) => tj.label).filter(Boolean).join(', ')
+  const detail = !agent.backup_id || !fiche
+    ? `fiche sans arrondissement, le TPR ${tprx.label} ne peut pas être rattaché`
+    : tprx.parent_id == null
+      ? `le TPR ${tprx.label} n'appartient à aucun arrondissement`
+      : `le TPR ${tprx.label} n'est pas dans l'arrondissement de la fiche (${fiche})`
+  const result = errorResult(row, `${detail} : ${url}`, simulate)
+  result.url = url
+  return result
 }
 
 async function moveAgentContentieux(models, row, agent, tprx, tprxBackupId, frontUrl, simulate) {

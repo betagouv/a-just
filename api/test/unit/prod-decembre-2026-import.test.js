@@ -14,6 +14,7 @@ import {
   readEffectifFile,
   resolveDuplicateMatricules,
   resolveLolfi,
+  tprBelongsToArrondissement,
   tprxSearchLabels,
 } from '../../src/prod-decembre-2026/import-effectifs'
 
@@ -123,6 +124,16 @@ describe('import effectifs TPR décembre 2026', () => {
       { id: 22, code: 'VPCP', label: 'Vice-Président chargé des fonctions de juge des contentieux de la protection', category_id: 9 },
     ]
     assert.equal(matchFonction(vicePresidents, 'VPCP', 3).id, 20)
+    assert.equal(matchFonction(fonctions, 'Greffier (Tous grades) (117)', 2).id, 1)
+    assert.equal(matchFonction(fonctions, 'Secrétaire administratif justice de proximité (2)', 2).id, 8)
+    assert.equal(
+      matchFonction(
+        [{ id: 30, code: 'CONT C JP', label: 'CONTRACTUEL C JUSTICE DE PROXIMITE', category_id: 2 }],
+        'Contractuel C Justice de Proximite (10)',
+        2,
+      ).id,
+      30,
+    )
     assert.isTrue(isZeroEtpT('0'))
     assert.isTrue(isZeroEtpT('0,0'))
     assert.isFalse(isZeroEtpT(''))
@@ -148,6 +159,10 @@ describe('import effectifs TPR décembre 2026', () => {
     assert.equal(resolveLolfi('Directeur', '').fonctionSource, 'DSGJ')
     assert.equal(resolveLolfi('Directeur principal', '').fonctionSource, 'DSGJ')
     assert.equal(resolveLolfi('Secrétaire administratif', '').fonctionSource, 'SA')
+    assert.equal(resolveLolfi('Greffier (Tous grades) (117)', '').fonctionSource, 'B GREFFIER')
+    assert.equal(resolveLolfi('Secrétaire administratif justice de proximité (2)', '').fonctionSource, 'SA')
+    assert.equal(resolveLolfi('Contractuel C Justice de Proximite (10)', '').fonctionSource, 'CONT C JP')
+    assert.equal(resolveLolfi('Contractuel C Justice de Proximite (10)', '').categoryLabel, 'Greffe')
     assert.deepEqual(resolveLolfi('1er grade', ''), {
       categoryLabel: 'Magistrat',
       fonctionSource: '1er grade',
@@ -163,6 +178,19 @@ describe('import effectifs TPR décembre 2026', () => {
     assert.equal(resolveLolfi('1er grade', 'J').fonctionSource, 'J')
     assert.isFalse(resolveLolfi('Inconnu', '').known)
     assert.equal(resolveLolfi('Inconnu', '_NR').fonctionSource, '')
+  })
+
+  it('signale un TPR hors de l’arrondissement de la fiche', () => {
+    const meaux = { id: 5, parent_id: null }
+    const tprMeaux = { id: 12, parent_id: 5 }
+    const tprVire = { id: 18, parent_id: 9 }
+    const sibling = { id: 13, parent_id: 5 }
+    assert.isTrue(tprBelongsToArrondissement(meaux, tprMeaux))
+    assert.isTrue(tprBelongsToArrondissement(sibling, tprMeaux))
+    assert.isTrue(tprBelongsToArrondissement(tprMeaux, tprMeaux))
+    assert.isFalse(tprBelongsToArrondissement(meaux, tprVire))
+    assert.isFalse(tprBelongsToArrondissement(meaux, { id: 20, parent_id: null }))
+    assert.isFalse(tprBelongsToArrondissement(null, tprMeaux))
   })
 
   it('ne garde qu’une fiche avec situation quand le matricule est en double', () => {
