@@ -132,88 +132,117 @@ export async function importOneAgent(models, row, context, frontUrl, options = {
   const kept = candidates.filter(
     (agent) => containsMatricule(agent.matricule, row.hmatricule) || containsMatricule(agent.registration_number, row.hmatricule),
   )
+  const classified = await classifyByArrondissement(models, kept, matched.tprx)
 
-  let agent = null
-  if (kept.length >= 2) {
-    const situations = await models.HRSituations.findAll({
-      attributes: ['human_id'],
-      where: { human_id: { [Op.in]: kept.map((item) => item.id) } },
-      raw: true,
-      logging: false,
-    })
-    const resolved = resolveDuplicateMatricules(kept, situations.map((item) => item.human_id))
-    if (resolved.ambiguous.length) {
-      const urls = resolved.ambiguous.map((item) => `#${item.id} ${agentUrl(frontUrl, item.id)}`).join(' ; ')
-      const ignored = resolved.ignoredWithoutSituation
-        ? `${resolved.ignoredWithoutSituation} fiche${resolved.ignoredWithoutSituation > 1 ? 's' : ''} sans situation ignorée${resolved.ignoredWithoutSituation > 1 ? 's' : ''}. `
-        : ''
-      return errorResult(
-        row,
-        `${ignored}plusieurs fiches avec situation contiennent le matricule ${row.hmatricule}, aucun traitement : ${urls}`,
-        simulate,
-      )
-    }
-    agent = resolved.agent
-  } else if (kept.length === 1) {
-    agent = kept[0]
+  if (classified.inside.length) {
+    const duplicate = await resolveInsideArrondissement(models, row, classified.inside, frontUrl, simulate)
+    if (duplicate.error) return duplicate.error
+    if (duplicate.agent) return moveAgentContentieux(models, row, duplicate.agent, matched.tprx, backupId, frontUrl, simulate)
+  } else if (classified.unknown.length) {
+    return unknownArrondissementError(row, classified.unknown, matched.tprx, frontUrl, simulate)
+  } else if (classified.outside.length) {
+    const planned = plannedResult(row, options)
+    if (planned) return planned
+    return createAgent(models, row, matched.tprx, backupId, context, frontUrl, simulate, classified.outside)
   }
 
-  if (agent) {
-    const outside = await tprOutsideArrondissement(models, row, agent, matched.tprx, frontUrl, simulate)
-    if (outside) return outside
-    return moveAgentContentieux(models, row, agent, matched.tprx, backupId, frontUrl, simulate)
-  }
-
-  if (simulate) {
-    const planned = pickAgent((options.simulated || []).map(simulatedCandidate), identityOf(row))
-    if (planned.ambiguous.length) {
-      return errorResult(row, `plusieurs fiches de cette simulation contiennent le matricule ${row.hmatricule}`, true)
-    }
-    if (planned.agent) {
-      return {
-        status: 'existing',
-        line: reportLine([
-          'SIMULATION',
-          'DÉJÀ PRÉVU',
-          `ligne ${row.line}`,
-          displayName(row),
-          `matricule ${row.hmatricule}`,
-          `fiche déjà prévue plus tôt dans ce fichier sur ${planned.agent.tprxLabel || 'un TPRX'}`,
-          'aucun contentieux ne serait déplacé',
-          'pas d’URL, fiche non enregistrée',
-        ]),
-        backupIds: [],
-        url: null,
-        simulatedAgent: null,
-      }
-    }
-  }
+  const planned = plannedResult(row, options)
+  if (planned) return planned
 
   return createAgent(models, row, matched.tprx, backupId, context, frontUrl, simulate)
 }
 
-async function tprOutsideArrondissement(models, row, agent, tprx, frontUrl, simulate) {
-  const url = agentUrl(frontUrl, agent.id)
-  const agentTjs = agent.backup_id
+function plannedResult(row, options) {
+  if (options.simulate !== true) return null
+  const planned = pickAgent((options.simulated || []).map(simulatedCandidate), identityOf(row))
+  if (planned.ambiguous.length) {
+    return errorResult(row, `plusieurs fiches de cette simulation contiennent le matricule ${row.hmatricule}`, true)
+  }
+  if (!planned.agent) return null
+  return {
+    status: 'existing',
+    line: reportLine([
+      'SIMULATION',
+      'DÉJÀ PRÉVU',
+      `ligne ${row.line}`,
+      displayName(row),
+      `matricule ${row.hmatricule}`,
+      `fiche déjà prévue plus tôt dans ce fichier sur ${planned.agent.tprxLabel || 'un TPRX'}`,
+      'aucun contentieux ne serait déplacé',
+      'pas d’URL, fiche non enregistrée',
+    ]),
+    backupIds: [],
+    url: null,
+    simulatedAgent: null,
+  }
+}
+
+async function classifyByArrondissement(models, agents, tprx) {
+  const backupIds = [...new Set(agents.map((agent) => agent.backup_id).filter((id) => id != null))]
+  const tjs = backupIds.length
     ? await models.TJ.findAll({
       attributes: ['id', 'label', 'parent_id', 'backup_id'],
-      where: { backup_id: agent.backup_id },
+      where: { backup_id: { [Op.in]: backupIds } },
       raw: true,
       logging: false,
     })
     : []
+  const byBackup = new Map()
+  tjs.forEach((tj) => {
+    const key = Number(tj.backup_id)
+    const list = byBackup.get(key) || []
+    list.push(tj)
+    byBackup.set(key, list)
+  })
 
-  if (agentTjs.some((tj) => tprBelongsToArrondissement(tj, tprx))) return null
+  const inside = []
+  const outside = []
+  const unknown = []
+  agents.forEach((agent) => {
+    const agentTjs = agent.backup_id == null ? [] : byBackup.get(Number(agent.backup_id)) || []
+    const place = { agent, agentTjs }
+    if (agentTjs.some((tj) => tprBelongsToArrondissement(tj, tprx))) inside.push(agent)
+    else if (!agent.backup_id || !agentTjs.length || tprx.parent_id == null) unknown.push(place)
+    else outside.push(place)
+  })
+  return { inside, outside, unknown }
+}
 
-  const fiche = agentTjs.map((tj) => tj.label).filter(Boolean).join(', ')
-  const detail = !agent.backup_id || !fiche
-    ? `fiche sans arrondissement, le TPR ${tprx.label} ne peut pas être rattaché`
-    : tprx.parent_id == null
-      ? `le TPR ${tprx.label} n'appartient à aucun arrondissement`
-      : `le TPR ${tprx.label} n'est pas dans l'arrondissement de la fiche (${fiche})`
-  const result = errorResult(row, `${detail} : ${url}`, simulate)
-  result.url = url
-  return result
+async function resolveInsideArrondissement(models, row, agents, frontUrl, simulate) {
+  if (agents.length < 2) return { agent: agents[0] || null, error: null }
+  const situations = await models.HRSituations.findAll({
+    attributes: ['human_id'],
+    where: { human_id: { [Op.in]: agents.map((item) => item.id) } },
+    raw: true,
+    logging: false,
+  })
+  const resolved = resolveDuplicateMatricules(agents, situations.map((item) => item.human_id))
+  if (resolved.ambiguous.length) {
+    const urls = resolved.ambiguous.map((item) => `#${item.id} ${agentUrl(frontUrl, item.id)}`).join(' ; ')
+    const ignored = resolved.ignoredWithoutSituation
+      ? `${resolved.ignoredWithoutSituation} fiche${resolved.ignoredWithoutSituation > 1 ? 's' : ''} sans situation ignorée${resolved.ignoredWithoutSituation > 1 ? 's' : ''}. `
+      : ''
+    return {
+      agent: null,
+      error: errorResult(
+        row,
+        `${ignored}plusieurs fiches avec situation contiennent le matricule ${row.hmatricule} dans l'arrondissement, aucun traitement : ${urls}`,
+        simulate,
+      ),
+    }
+  }
+  return { agent: resolved.agent, error: null }
+}
+
+function unknownArrondissementError(row, unknown, tprx, frontUrl, simulate) {
+  const details = unknown.map(({ agent, agentTjs }) => {
+    const url = agentUrl(frontUrl, agent.id)
+    const fiche = agentTjs.map((tj) => tj.label).filter(Boolean).join(', ')
+    if (!agent.backup_id || !fiche) return `fiche #${agent.id} sans arrondissement : ${url}`
+    if (tprx.parent_id == null) return `le TPR ${tprx.label} n'appartient à aucun arrondissement : ${url}`
+    return `arrondissement non vérifié pour ${fiche} : ${url}`
+  })
+  return errorResult(row, details.join(' ; '), simulate)
 }
 
 async function moveAgentContentieux(models, row, agent, tprx, tprxBackupId, frontUrl, simulate) {
@@ -345,7 +374,8 @@ async function moveAgentContentieux(models, row, agent, tprx, tprxBackupId, fron
   }
 }
 
-async function createAgent(models, row, tprx, tprxBackupId, context, frontUrl, simulate) {
+async function createAgent(models, row, tprx, tprxBackupId, context, frontUrl, simulate, previous = []) {
+  const mutation = previous.length > 0
   if (isZeroEtpT(row.etpT)) {
     return {
       status: 'skipped',
@@ -356,7 +386,7 @@ async function createAgent(models, row, tprx, tprxBackupId, context, frontUrl, s
         displayName(row),
         `matricule ${row.hmatricule}`,
         tprx.label,
-        'etp_t à 0, fiche non créée',
+        mutation ? 'etp_t à 0, nouvelle fiche non créée, ancienne fiche conservée' : 'etp_t à 0, fiche non créée',
       ]),
       backupIds: [],
       url: null,
@@ -378,6 +408,14 @@ async function createAgent(models, row, tprx, tprxBackupId, context, frontUrl, s
   const categoryId = categoryIdFromLolfi ?? fonction?.category_id ?? null
   const lastName = row.nomUsage || row.nom || row.nomMarital || ''
   const notes = []
+  if (mutation) {
+    const kept = previous.map(({ agent, agentTjs }) => {
+      const place = agentTjs.map((tj) => tj.label).filter(Boolean).join(', ') || 'juridiction inconnue'
+      return `${place} ${agentUrl(frontUrl, agent.id)}`
+    }).join(' ; ')
+    notes.push(`mutation, ancienne fiche conservée : ${kept}`)
+    notes.push('aucune ventilation, affecté au TPRX')
+  }
   if (etp == null) notes.push(simulate ? 'etp_t et posad illisibles, etp serait enregistré à 0' : 'etp_t et posad illisibles, etp enregistré à 0')
   else notes.push(`etp ${etpValue} (${source})`)
   if (row.posad) notes.push(`posad ${row.posad}`)
@@ -403,10 +441,12 @@ async function createAgent(models, row, tprx, tprxBackupId, context, frontUrl, s
     tprxLabel: tprx.label,
   }
 
+  const createdLabel = mutation ? 'CRÉÉ (MUTATION)' : 'CRÉÉ'
+  const wouldCreateLabel = mutation ? 'SERAIT CRÉÉ (MUTATION)' : 'SERAIT CRÉÉ'
   if (simulate) {
     return {
       status: 'created',
-      line: reportLine(['SIMULATION', 'SERAIT CRÉÉ', `ligne ${row.line}`, displayName(row), `matricule ${row.hmatricule}`, tprx.label, notes.join(', '), 'pas d’URL, fiche non enregistrée']),
+      line: reportLine(['SIMULATION', wouldCreateLabel, `ligne ${row.line}`, displayName(row), `matricule ${row.hmatricule}`, tprx.label, notes.join(', '), 'pas d’URL, fiche non enregistrée']),
       backupIds: [],
       url: null,
       simulatedAgent,
@@ -444,7 +484,7 @@ async function createAgent(models, row, tprx, tprxBackupId, context, frontUrl, s
     const url = agentUrl(frontUrl, created.id)
     return {
       status: 'created',
-      line: reportLine(['CRÉÉ', `ligne ${row.line}`, displayName(row), `matricule ${row.hmatricule}`, tprx.label, notes.join(', '), url]),
+      line: reportLine([createdLabel, `ligne ${row.line}`, displayName(row), `matricule ${row.hmatricule}`, tprx.label, notes.join(', '), url]),
       backupIds: [tprxBackupId],
       url,
       simulatedAgent: null,
