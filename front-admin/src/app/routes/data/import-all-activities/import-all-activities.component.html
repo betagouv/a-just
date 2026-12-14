@@ -1,0 +1,322 @@
+<div class="import-all">
+  <div class="title">
+    <h2>Importer toutes les activités</h2>
+    <p>
+      L'import doit contenir une liste de contentieux, stocks et nom de
+      juridiction
+    </p>
+  </div>
+
+  <ol class="steps">
+    @for (label of stepLabels; track label; let i = $index) {
+    <li [class.done]="i < stepIndex" [class.active]="i === stepIndex">
+      <span class="dot">
+        @if (i < stepIndex) {
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+          <path d="M5 12l5 5L20 7"></path>
+        </svg>
+        } @else {
+        {{ i + 1 }}
+        }
+      </span>
+      <span class="label">{{ label }}</span>
+    </li>
+    }
+  </ol>
+
+  <!-- Étape 1 : fichier -->
+  <div class="card file-card" [class.hide]="step !== 'file' && step !== 'check'">
+    <div class="file-info">
+      <div class="file-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
+          <path d="M14 3v6h6"></path>
+          <path d="M8 13h8M8 17h5"></path>
+        </svg>
+      </div>
+      @if (analysis) {
+      <div>
+        <div class="file-name">{{ analysis.fileName }}</div>
+        <div class="muted">
+          {{ formatSize(analysis.fileSize) }} ·
+          {{ analysis.totalLines | number: '1.0-0' : 'fr' }} lignes
+        </div>
+      </div>
+      } @else {
+      <div>
+        <label class="file-name" for="import-all-file">Fichier à importer (.csv)</label>
+        <div class="muted">
+          @if (isAnalysing) { Analyse du fichier… } @else { Choisissez un
+          fichier pour voir son contenu avant l'import. }
+        </div>
+      </div>
+      }
+    </div>
+    <label class="button secondary" for="import-all-file">
+      {{ analysis ? 'Changer de fichier' : 'Choisir un fichier' }}
+    </label>
+    <input #fileInput id="import-all-file" class="visually-hidden" name="file" type="file" accept=".csv"
+      (change)="onFileChange(fileInput)" />
+  </div>
+
+  <!-- Étape 2 : vérification -->
+  @if (step === 'check' && analysis) {
+  <div class="kpis">
+    <div class="card kpi">
+      <div class="kpi-label">Juridictions reconnues</div>
+      <div class="kpi-value">{{ courts.length }}</div>
+      <div class="muted small">sur {{ HRBackupList.length }} juridictions A-JUST</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-label">Lignes à importer</div>
+      <div class="kpi-value">{{ linesToImport | number: '1.0-0' : 'fr' }}</div>
+      <div class="muted small">
+        {{ analysis.unmatchedLines | number: '1.0-0' : 'fr' }} lignes sans juridiction reconnue
+      </div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-label">Période couverte</div>
+      <div class="kpi-value">
+        @if (analysis.periodStart) {
+        {{ analysis.periodStart }}
+        @if (analysis.periodEnd !== analysis.periodStart) { → {{ analysis.periodEnd }} }
+        } @else { – }
+      </div>
+      <div class="muted small">d'après la colonne « periode »</div>
+    </div>
+  </div>
+
+  @if (!courts.length || analysis.unmatchedLines || analysis.multiMatchedLines) {
+  <div class="card">
+    <h3>Points à vérifier avant l'import</h3>
+    <div class="alerts">
+      @if (!courts.length) {
+      <div class="alert error">
+        <span class="tag">BLOQUANT</span>
+        <div>
+          <div class="alert-title">Aucune juridiction A-JUST trouvée dans le fichier</div>
+          <div class="alert-body">Vérifiez que la colonne juridiction contient les noms exacts des juridictions.</div>
+        </div>
+      </div>
+      }
+      @if (analysis.unmatchedLines) {
+      <div class="alert warning">
+        <span class="tag">ATTENTION</span>
+        <div>
+          <div class="alert-title">
+            {{ analysis.unmatchedLines | number: '1.0-0' : 'fr' }} lignes ne correspondent à aucune juridiction
+            et ne seront pas importées
+          </div>
+          @if (analysis.unknownNames.length) {
+          <div class="alert-body">
+            {{ unknownNamesShown.join(', ') }}
+            @if (unknownNamesHidden) { et {{ unknownNamesHidden }} autres }
+          </div>
+          }
+        </div>
+      </div>
+      }
+      @if (analysis.multiMatchedLines) {
+      <div class="alert warning">
+        <span class="tag">ATTENTION</span>
+        <div>
+          <div class="alert-title">
+            {{ analysis.multiMatchedLines | number: '1.0-0' : 'fr' }} lignes correspondent à plusieurs juridictions
+          </div>
+          <div class="alert-body">
+            Un nom de juridiction est contenu dans un autre : ces lignes seront importées dans chacune d'elles.
+          </div>
+        </div>
+      </div>
+      }
+    </div>
+  </div>
+  }
+
+  <div class="actions">
+    <button class="secondary" (click)="onReset(fileInput)">Annuler</button>
+    <button class="primary" [disabled]="!courts.length" (click)="onStart()">
+      Lancer l'import de {{ courts.length }} juridiction{{ courts.length > 1 ? 's' : '' }}
+    </button>
+  </div>
+  }
+
+  <!-- Étapes 3 et 4 : import et récapitulatif -->
+  @if (step === 'run' || step === 'done') {
+  @if (step === 'run') {
+  <div class="card progress-card">
+    <div class="progress-head">
+      <div class="progress-title">
+        {{ counts.done + counts.error }} / {{ courts.length }} juridictions traitées
+      </div>
+      <div class="muted">
+        Écoulé {{ formatDuration(elapsedMs) }}
+        @if (remainingMs !== null) { · Reste environ {{ formatDuration(remainingMs) }} }
+      </div>
+    </div>
+    <div class="progress-bar" role="progressbar" [attr.aria-valuenow]="progress" aria-valuemin="0"
+      aria-valuemax="100">
+      <div class="progress-fill" [style.width.%]="progress"></div>
+    </div>
+    <div class="progress-counts">
+      <span><b class="green">{{ counts.done }}</b> terminées</span>
+      <span><b class="red">{{ counts.error }}</b> en erreur</span>
+      <span><b class="blue">{{ counts.running }}</b> en cours</span>
+      <span><b>{{ counts.waiting }}</b> en attente</span>
+      <span>{{ counts.linesDone | number: '1.0-0' : 'fr' }} lignes traitées sur
+        {{ linesToImport | number: '1.0-0' : 'fr' }}</span>
+    </div>
+    @if (currentCourts.length) {
+    <div class="info-box blue-box">
+      <b>En cours :</b>
+      @for (c of currentCourts; track c.id; let last = $last) {
+      {{ c.label }} ({{ c.lines }} lignes){{ last ? '' : ', ' }}
+      }
+    </div>
+    }
+    @if (stopRequested) {
+    <div class="info-box yellow-box">
+      Arrêt demandé : l'import s'arrête après les juridictions en cours.
+    </div>
+    } @else {
+    <div class="info-box yellow-box">
+      <b>Gardez cette page ouverte</b> pendant l'import : les juridictions sont envoyées depuis votre navigateur,
+      {{ concurrency }} à la fois.
+    </div>
+    }
+  </div>
+  } @else {
+  <div class="card summary">
+    <div class="summary-icon" [class.ok]="!counts.error && !counts.waiting">
+      @if (!counts.error && !counts.waiting) {
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+        <path d="M5 12l5 5L20 7"></path>
+      </svg>
+      } @else {
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M12 9v4M12 17h.01"></path>
+        <path d="M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path>
+      </svg>
+      }
+    </div>
+    <div>
+      <div class="progress-title">
+        @if (!counts.error && !counts.waiting) {
+        Import terminé
+        } @else if (counts.waiting) {
+        Import arrêté
+        } @else {
+        Import terminé avec {{ counts.error }} erreur{{ counts.error > 1 ? 's' : '' }}
+        }
+      </div>
+      <div class="summary-text">
+        {{ counts.done }} juridiction{{ counts.done > 1 ? 's' : '' }} importée{{ counts.done > 1 ? 's' : '' }}
+        sur {{ courts.length }} en {{ formatDuration(elapsedMs) }}.
+        @if (counts.waiting > 1) {
+        {{ counts.waiting }} juridictions n'ont pas été envoyées.
+        } @else if (counts.waiting === 1) {
+        1 juridiction n'a pas été envoyée.
+        }
+      </div>
+    </div>
+  </div>
+
+  <div class="kpis four">
+    <div class="card kpi">
+      <div class="kpi-label">Juridictions réussies</div>
+      <div class="kpi-value green">{{ counts.done }}</div>
+      <div class="muted small">sur {{ courts.length }}</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-label">Lignes créées</div>
+      <div class="kpi-value">{{ counts.created | number: '1.0-0' : 'fr' }}</div>
+      <div class="muted small">nouveaux mois ou contentieux</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-label">Lignes mises à jour</div>
+      <div class="kpi-value">{{ counts.updated | number: '1.0-0' : 'fr' }}</div>
+      <div class="muted small">valeurs logiciel modifiées</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-label">Lignes inchangées</div>
+      <div class="kpi-value muted-value">{{ counts.unchanged | number: '1.0-0' : 'fr' }}</div>
+      <div class="muted small">{{ counts.ignored | number: '1.0-0' : 'fr' }} ignorées (code ou période inconnus)</div>
+    </div>
+  </div>
+  }
+
+  <div class="card table-card">
+    <div class="table-head">
+      <h3>Détail par juridiction</h3>
+      <div class="filters">
+        <button [class.selected]="filter === 'all'" (click)="filter = 'all'">Toutes ({{ courts.length }})</button>
+        <button [class.selected]="filter === 'error'" (click)="filter = 'error'">Erreurs ({{ counts.error }})</button>
+        <button [class.selected]="filter === 'waiting'" (click)="filter = 'waiting'">En attente ({{ counts.waiting }})</button>
+        <button [class.selected]="filter === 'done'" (click)="filter = 'done'">Terminées ({{ counts.done }})</button>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Juridiction</th>
+            <th>Statut</th>
+            <th class="num">Lignes</th>
+            <th class="num">Créées</th>
+            <th class="num">Mises à jour</th>
+            <th class="num">Inchangées</th>
+            <th class="num">Durée</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of filteredCourts; track c.id) {
+          <tr>
+            <td class="court">{{ c.label }}</td>
+            <td>
+              <span class="status" [ngClass]="c.status">{{ statusLabel(c.status) }}</span>
+              @if (c.error) {
+              <div class="row-error">{{ c.error }}</div>
+              }
+            </td>
+            <td class="num">{{ c.lines }}</td>
+            <td class="num">{{ c.result?.created ?? '' }}</td>
+            <td class="num">{{ c.result?.updated ?? '' }}</td>
+            <td class="num">{{ c.result?.unchanged ?? '' }}</td>
+            <td class="num">{{ c.status === 'running' ? '…' : formatDuration(c.durationMs) }}</td>
+            <td class="num">
+              @if (step === 'done' && c.status === 'error') {
+              <button class="link" (click)="onRetryOne(c)">Réessayer</button>
+              }
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="8" class="muted">Aucune juridiction dans ce filtre.</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="actions">
+    @if (step === 'run') {
+    <button class="secondary danger" [disabled]="stopRequested" (click)="onStop()">
+      Arrêter après les juridictions en cours
+    </button>
+    } @else {
+    <button class="secondary" (click)="onDownloadReport()">Télécharger le rapport (CSV)</button>
+    @if (counts.waiting) {
+    <button class="secondary" (click)="onStart()">Reprendre l'import ({{ counts.waiting }} restantes)</button>
+    }
+    @if (counts.error) {
+    <button class="secondary" (click)="onRetryFailed()">
+      Relancer {{ counts.error > 1 ? 'les ' + counts.error + ' juridictions' : 'la juridiction' }} en erreur
+    </button>
+    }
+    <button class="primary" (click)="onReset(fileInput)">Nouvel import</button>
+    }
+  </div>
+  }
+</div>

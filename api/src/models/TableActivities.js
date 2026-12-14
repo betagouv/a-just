@@ -1,6 +1,6 @@
 import { endOfMonth, startOfMonth } from 'date-fns'
 import { Op } from 'sequelize'
-import { calculMainValuesFromChilds, compareGapBetweenData, periodeFromImport, preformatActivitiesArray, toActivityNumber } from '../utils/activities'
+import { calculMainValuesFromChilds, compareGapBetweenData, periodeFromImport, planActivityImport, preformatActivitiesArray, toActivityNumber } from '../utils/activities'
 import { month, today } from '../utils/date'
 import { maxBy } from 'lodash'
 import { VALUE_QUALITY_OPTION, VALUE_QUALITY_TO_VERIFY } from '../constants/activities'
@@ -152,75 +152,61 @@ export default (sequelizeInstance, Model) => {
    * @param {*} HRBackupId
    */
   Model.importList = async (csv, HRBackupId) => {
-    const contentieuxIds = {}
     let minDate = null
 
     try {
-      for (let i = 0; i < csv.length; i++) {
-        const code = csv[i].code_import
-        if (!code) continue
-
-        if (!contentieuxIds[code]) {
-          const contentieux = await Model.models.ContentieuxReferentiels.findOne({
-            attributes: ['id'],
-            where: {
-              code_import: code,
-            },
-            raw: true,
-          })
-
-          if (contentieux) {
-            contentieuxIds[code] = contentieux.id
-          }
-        }
-
-        if (contentieuxIds[code]) {
-          const periode = periodeFromImport(csv[i].periode)
-          if (!periode) continue
-
-          if (minDate === null || periode.getTime() < minDate.getTime()) {
-            minDate = new Date(periode)
-          }
-
-          const entrees = toActivityNumber(csv[i].entrees)
-          const sorties = toActivityNumber(csv[i].sorties)
-          const stock = toActivityNumber(csv[i].stock)
-
-          const findExist = await Model.findOne({
-            where: {
-              hr_backup_id: HRBackupId,
-              contentieux_id: contentieuxIds[code],
-              periode: {
-                [Op.between]: [startOfMonth(periode), endOfMonth(periode)],
-              },
-            },
-          })
-
-          // if existe update content
-          if (
-            findExist &&
-            (entrees !== findExist.dataValues.original_entrees ||
-              sorties !== findExist.dataValues.original_sorties ||
-              stock !== findExist.dataValues.original_stock)
-          ) {
-            await findExist.update({
-              original_entrees: entrees,
-              original_sorties: sorties,
-              original_stock: stock,
-            })
-          } else if (!findExist) {
-            // else create
-            await Model.create({
-              hr_backup_id: HRBackupId,
-              periode,
-              contentieux_id: contentieuxIds[code],
-              original_entrees: entrees,
-              original_sorties: sorties,
-              original_stock: stock,
-            })
-          }
-        }
+      // 1. Tous les contentieux du fichier en une requête (code import → id).
+      const codes = [...new Set(csv.map((row) => row.code_import).filter((code) => code))]
+      const contentieuxIdByCode = {}
+      if (codes.length) {
+        const contentieux = await Model.models.ContentieuxReferentiels.findAll({
+          attributes: ['id', 'code_import'],
+          where: {
+            code_import: codes,
+          },
+          raw: true,
+        })
+        contentieux.forEach((c) => {
+          if (!contentieuxIdByCode[c.code_import]) contentieuxIdByCode[c.code_import] = c.id
+        })
       }
+
+      // 2. Les activités déjà en base sur les mois du fichier, en une requête.
+      const contentieuxIds = [...new Set(Object.values(contentieuxIdByCode))]
+      const periodes = csv
+        .filter((row) => row.code_import && contentieuxIdByCode[row.code_import])
+        .map((row) => periodeFromImport(row.periode))
+        .filter((periode) => periode)
+      let existingRows = []
+      if (contentieuxIds.length && periodes.length) {
+        const times = periodes.map((periode) => periode.getTime())
+        const minTime = times.reduce((a, b) => (b < a ? b : a))
+        const maxTime = times.reduce((a, b) => (b > a ? b : a))
+        existingRows = await Model.findAll({
+          attributes: ['id', 'periode', 'contentieux_id', 'original_entrees', 'original_sorties', 'original_stock'],
+          where: {
+            hr_backup_id: HRBackupId,
+            contentieux_id: contentieuxIds,
+            periode: {
+              [Op.between]: [startOfMonth(new Date(minTime)), endOfMonth(new Date(maxTime))],
+            },
+          },
+          raw: true,
+        })
+      }
+
+      // 3. Même décision ligne à ligne qu'avant, calculée en mémoire.
+      const plan = planActivityImport(csv, contentieuxIdByCode, existingRows, HRBackupId)
+      minDate = plan.minDate
+
+      // 4. Écriture en lot.
+      const chunkSize = 1000
+      for (let offset = 0; offset < plan.toCreate.length; offset += chunkSize) {
+        await Model.bulkCreate(plan.toCreate.slice(offset, offset + chunkSize))
+      }
+      await applyActivityUpdates(plan.toUpdate, ['id', 'original_entrees', 'original_sorties', 'original_stock'])
+
+      return { ...plan.counts, lines: csv.length }
     } finally {
       // Même si une ligne échoue : les enfants déjà écrits doivent recomposer le parent.
       if (minDate) await Model.cleanActivities(HRBackupId, minDate)

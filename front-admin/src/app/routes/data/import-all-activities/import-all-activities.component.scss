@@ -1,0 +1,528 @@
+// Couleurs reprises du front A-JUST (front/src/app/styles/utils.scss)
+$primary: #000091;
+$black: #3a3a3a;
+$black-dark: #161616;
+$gray: #666666;
+$text-light: #4a5568;
+$border: #dddddd;
+$bg-light: #f6f6f6;
+$bg-gray: #eeeeee;
+$bg-tag: #e5e5e5;
+$blue-middle: #e3e3fd;
+$green: #3a734f;
+$green-light: #e3fdeb;
+$red: #e1000f;
+$red-light: #ffe9e9;
+$yellow-dark: #796830;
+$yellow-light: #fef6e3;
+$progress-bg: #f5f5fe;
+$progress-border: #6a6af4;
+
+:host {
+  display: block;
+}
+
+.import-all {
+  font-family: 'Marianne', Arial, sans-serif;
+  color: $black;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1120px;
+
+  h2 {
+    margin: 0 0 4px;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: $black-dark;
+  }
+
+  p {
+    color: $gray;
+  }
+}
+
+.hide {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.muted {
+  color: $gray;
+  font-size: 13px;
+
+  &.small {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+}
+
+.green {
+  color: $green;
+}
+
+.red {
+  color: $red;
+}
+
+.blue {
+  color: $primary;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid $border;
+  padding: 16px 18px;
+}
+
+// Boutons : bords droits, comme le front
+button,
+label.button {
+  font-family: inherit;
+  font-size: 14px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition: background-color 0.2s ease;
+
+  &.primary {
+    border: 1px solid $primary;
+    background: $primary;
+    color: #fff;
+    font-weight: 600;
+
+    &:hover:not([disabled]) {
+      background: #5151a1;
+      border-color: #5151a1;
+    }
+  }
+
+  &.secondary {
+    border: 1px solid $primary;
+    background: #fff;
+    color: $primary;
+
+    &:hover:not([disabled]) {
+      background: #e8edff;
+    }
+
+    &.danger {
+      border-color: $red;
+      color: $red;
+
+      &:hover:not([disabled]) {
+        background: $red-light;
+      }
+    }
+  }
+
+  &.link {
+    border: 0;
+    background: none;
+    padding: 0;
+    min-height: 0;
+    color: $primary;
+    text-decoration: underline;
+    font-size: 13px;
+  }
+
+  &[disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 12px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  border: 1px solid $border;
+  background: #fff;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: $gray;
+
+    &:not(:last-child)::after {
+      content: '';
+      width: 40px;
+      height: 1px;
+      background: $border;
+      margin-left: 4px;
+    }
+
+    &.active {
+      color: $black-dark;
+      font-weight: 700;
+
+      .dot {
+        background: $primary;
+        color: #fff;
+      }
+    }
+
+    &.done .dot {
+      background: $green;
+      color: #fff;
+    }
+  }
+
+  .dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    background: $bg-gray;
+    color: $gray;
+  }
+}
+
+.file-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+
+  .file-info {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+  }
+
+  .file-icon {
+    width: 44px;
+    height: 44px;
+    background: $blue-middle;
+    color: $primary;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .file-name {
+    display: block;
+    font-size: 15px;
+    font-weight: 700;
+    color: $black-dark;
+  }
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+
+  &.four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  @media (max-width: 900px) {
+    &,
+    &.four {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+
+.kpi {
+  .kpi-label {
+    font-size: 12px;
+    color: $gray;
+    font-weight: 500;
+  }
+
+  .kpi-value {
+    font-size: 26px;
+    font-weight: 700;
+    margin-top: 6px;
+    color: $black-dark;
+
+    &.green {
+      color: $green;
+    }
+
+    &.muted-value {
+      color: $gray;
+    }
+  }
+}
+
+.alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.alert {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px;
+
+  .tag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: #fff;
+    white-space: nowrap;
+  }
+
+  .alert-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: $black;
+  }
+
+  .alert-body {
+    font-size: 13px;
+    color: $text-light;
+    margin-top: 2px;
+  }
+
+  &.error {
+    background: $red-light;
+
+    .tag {
+      color: $red;
+    }
+  }
+
+  &.warning {
+    background: $yellow-light;
+
+    .tag {
+      color: $yellow-dark;
+    }
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.progress-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: $black-dark;
+}
+
+.progress-bar {
+  height: 10px;
+  background: $progress-bg;
+  border: 1px solid $progress-border;
+  border-radius: 99px;
+  overflow: hidden;
+
+  .progress-fill {
+    height: 100%;
+    background: $primary;
+    transition: width 0.3s ease;
+  }
+}
+
+.progress-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  font-size: 13px;
+  color: $text-light;
+}
+
+.info-box {
+  padding: 10px 12px;
+  font-size: 13px;
+
+  &.blue-box {
+    background: $blue-middle;
+    color: $primary;
+  }
+
+  &.yellow-box {
+    background: $yellow-light;
+    color: $yellow-dark;
+  }
+}
+
+.summary {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+
+  .summary-icon {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: $yellow-light;
+    color: $yellow-dark;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &.ok {
+      background: $green-light;
+      color: $green;
+    }
+  }
+
+  .summary-text {
+    font-size: 14px;
+    color: $text-light;
+    margin-top: 4px;
+  }
+}
+
+.table-card {
+  padding: 0;
+
+  .table-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    button {
+      min-height: 32px;
+      font-size: 12px;
+      padding: 0 12px;
+      border: 1px solid $border;
+      background: #fff;
+      color: $text-light;
+
+      &.selected {
+        border-color: $primary;
+        background: $blue-middle;
+        color: $primary;
+      }
+    }
+  }
+
+  .table-scroll {
+    overflow-x: auto;
+    max-height: 520px;
+    overflow-y: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th {
+    position: sticky;
+    top: 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: $text-light;
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid $border;
+    background: $bg-light;
+  }
+
+  td {
+    font-size: 13px;
+    color: $black;
+    padding: 10px 12px;
+    border-bottom: 1px solid $bg-gray;
+    vertical-align: middle;
+  }
+
+  .num {
+    text-align: right;
+  }
+
+  .court {
+    font-weight: 500;
+  }
+
+  .row-error {
+    font-size: 12px;
+    color: $red;
+    margin-top: 3px;
+  }
+}
+
+.status {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 4px;
+  white-space: nowrap;
+
+  &.done {
+    background: $green-light;
+    color: $green;
+  }
+
+  &.running {
+    background: $blue-middle;
+    color: $primary;
+  }
+
+  &.waiting {
+    background: $bg-tag;
+    color: $black-dark;
+  }
+
+  &.error {
+    background: $red-light;
+    color: $red;
+  }
+}

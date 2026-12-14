@@ -97,8 +97,8 @@ export default class RouteImports extends Route {
     const arrayOfHR = await csvToArrayJson(file ? file : readFileSync(ctx.request.files.file.path, 'utf8'), {
       delimiter: ',',
     })
-    await this.model.models.Activities.importList(arrayOfHR, backupId)
-    this.sendOk(ctx, 'OK')
+    // Renvoie le détail (lignes créées, mises à jour, inchangées, ignorées) pour le suivi de l'import
+    this.sendOk(ctx, await this.model.models.Activities.importList(arrayOfHR, backupId))
   }
 
   /**

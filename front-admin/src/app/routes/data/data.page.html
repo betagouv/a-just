@@ -1,19 +1,7 @@
 <aj-wrapper title="Analyse de données">
 
   <div class="section">
-    <h2>Importer toutes les activités</h2>
-    <p>L'import doit contenir une liste de contentieux, stocks et nom de juridiction</p>
-    <!-- <div class="form"> -->
-    <form #formAllActivities>
-      <div>
-        <label>Fichier à importer</label>
-        <input name="file" type="file" accept=".csv" />
-      </div>
-    </form>
-    <!-- </div> -->
-    <div class="action">
-      <button (click)="onSendAllActivity(formAllActivities)">Envoyer</button>
-    </div>
+    <aj-import-all-activities></aj-import-all-activities>
   </div>
 
   <div class="section">
@@ -122,8 +110,7 @@
       </tbody>
     </table>
     <div class="action">
-      <button
-        (click)="sendAll ? onSendAllActivity(formAllActivities, true) : onSendActivity(formActivities, true) ">Importer</button>
+      <button (click)="onSendActivity(formActivities, true)">Importer</button>
       <button (click)="onCancelDataImport()">Annuler</button>
     </div>
   </div>

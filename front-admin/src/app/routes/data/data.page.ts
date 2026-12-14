@@ -13,6 +13,7 @@ import { getMonthAndYear, getShortMonthString } from '../../utils/dates';
 import { exportFileToString } from '../../utils/file';
 import { CommonModule } from '@angular/common';
 import { WrapperComponent } from '../../components/wrapper/wrapper.component';
+import { ImportAllActivitiesComponent } from './import-all-activities/import-all-activities.component';
 
 /**
  * Excel file details
@@ -112,7 +113,7 @@ const compareHeadersSum = [
 
 @Component({
   standalone: true,
-  imports: [CommonModule, WrapperComponent],
+  imports: [CommonModule, WrapperComponent, ImportAllActivitiesComponent],
   templateUrl: './data.page.html',
   styleUrls: ['./data.page.scss'],
 })
@@ -130,7 +131,6 @@ export class DataPage {
   HRBackupList: BackupInterface[] = [];
   printDataImportIssues: boolean = false;
   dataIssues: ActivityIssueInterface[] = [];
-  sendAll: boolean = false;
 
   constructor(
     private importService: ImportService,
@@ -595,49 +595,6 @@ export class DataPage {
       });
   }
 
-  async onSendAllActivity(form: any, force: boolean = false) {
-    const file = form.file.files[0];
-    this.sendAll = true;
-
-    if (!file) {
-      alert('Vous devez importer un fichier !');
-      return;
-    }
-
-    const fileToString = await exportFileToString(file);
-    const splittedFile = fileToString.split('\n');
-    const header = splittedFile[0];
-    const TJ_TO_IMPORT: any = [];
-    let index = 0;
-
-    this.HRBackupList.map((tj) => {
-      const elem = splittedFile.filter((line) => line.includes(tj.label));
-
-      if (elem.length > 0) {
-        elem.unshift(header);
-        const file = elem.join('\n');
-        TJ_TO_IMPORT.push({ tj: { id: tj.id, label: tj.label }, data: file });
-      }
-    });
-    //console.log('TJ_TO_IMPORT:', TJ_TO_IMPORT);
-    //console.log('TJ_TO_IMPORT:', TJ_TO_IMPORT.length);
-    const importNext = () => {
-      if (index < TJ_TO_IMPORT.length) {
-        this.importService.importActivities({
-          file: TJ_TO_IMPORT[index].data,
-          backupId: TJ_TO_IMPORT[index].tj.id,
-        });
-        //console.log('Importing ' + TJ_TO_IMPORT[index].tj.label + '...');
-        index++;
-        setTimeout(importNext, 100);
-      } else {
-        form.reset();
-        this.onCancelDataImport();
-      }
-    };
-    setTimeout(importNext, 100);
-  }
-
   async onSendActivity(form: any, force: boolean = false) {
     const backupId = form.backupId.value;
     const file = form.file.files[0];
@@ -694,6 +651,5 @@ export class DataPage {
   onCancelDataImport() {
     this.dataIssues = [];
     this.printDataImportIssues = false;
-    this.sendAll = false;
   }
 }
