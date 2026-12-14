@@ -5,7 +5,6 @@ import {
   FormsModule,
   ReactiveFormsModule,
 } from '@angular/forms';
-import { Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth/auth.service';
 import { UserService } from '../../services/user/user.service';
@@ -54,16 +53,12 @@ export class LoginPage implements OnInit {
    * @param authService
    * @param userService
    * @param router
-   * @param title
    */
   constructor(
     private authService: AuthService,
     private userService: UserService,
     private router: Router,
-    private title: Title,
-  ) {
-    this.title.setTitle('A-Just Admin | Se connecter');
-  }
+  ) {}
 
   /**
    * Vérification si l'utilisateur est connecté
