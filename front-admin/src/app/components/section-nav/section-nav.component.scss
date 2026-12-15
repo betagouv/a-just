@@ -1,0 +1,47 @@
+@use '../../styles/utils.scss' as utils;
+@use '../../styles/animations.scss' as animations;
+
+:host {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid utils.$colors-lightBorder;
+}
+
+button {
+  height: auto;
+  padding: 10px 20px;
+  border: 1px solid transparent;
+  border-top-width: 2px;
+  border-radius: 0;
+  background-color: utils.$colors-cbluemiddle;
+  color: utils.$colors-primary;
+  font: 500 16px/normal Marianne, Arial, sans-serif;
+  white-space: normal;
+  cursor: pointer;
+  transition: filter animations.$duration-normal animations.$ease-default;
+
+  &:hover:not(.selected) {
+    filter: brightness(0.95);
+  }
+
+  &.selected {
+    margin-bottom: -1px;
+    background-color: utils.$colors-white;
+    border-color: utils.$colors-primary utils.$colors-lightBorder utils.$colors-white;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #0a76f6;
+    outline-offset: 2px;
+  }
+}
+
+.count {
+  padding: 2px 8px;
+  margin-left: 3px;
+  border-radius: 12px;
+  background-color: utils.$colors-bgProgressBar;
+  color: utils.$colors-bgSelectSelected;
+  font-size: 12px;
+  font-weight: bold;
+}

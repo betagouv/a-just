@@ -59,6 +59,13 @@ $progress-border: #6a6af4;
   white-space: nowrap;
 }
 
+// The real file input is hidden, so its keyboard focus is shown on the label
+// that acts as the "Choisir un fichier" button, with the browser's own ring.
+label.button:has(+ input[type='file']:focus-visible) {
+  outline: 1px auto Highlight;
+  outline: 1px auto -webkit-focus-ring-color;
+}
+
 .muted {
   color: $gray;
   font-size: 13px;

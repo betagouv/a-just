@@ -14,6 +14,10 @@ import { exportFileToString } from '../../utils/file';
 import { CommonModule } from '@angular/common';
 import { WrapperComponent } from '../../components/wrapper/wrapper.component';
 import { ImportAllActivitiesComponent } from './import-all-activities/import-all-activities.component';
+import {
+  SectionNavComponent,
+  SectionNavItem,
+} from '../../components/section-nav/section-nav.component';
 
 /**
  * Excel file details
@@ -113,11 +117,24 @@ const compareHeadersSum = [
 
 @Component({
   standalone: true,
-  imports: [CommonModule, WrapperComponent, ImportAllActivitiesComponent],
+  imports: [
+    CommonModule,
+    WrapperComponent,
+    ImportAllActivitiesComponent,
+    SectionNavComponent,
+  ],
   templateUrl: './data.page.html',
   styleUrls: ['./data.page.scss'],
 })
 export class DataPage {
+  /** Sections of the page, shown one at a time through the section nav */
+  readonly sections: readonly SectionNavItem[] = [
+    { id: 'all-activities', label: 'Toutes les activités' },
+    { id: 'activities-list', label: "Liste d'activités" },
+    { id: 'data-extractor', label: 'Extracteur de données' },
+    { id: 'comparatif', label: 'Comparatif A-just / Pharos / TJ' },
+  ];
+  currentSection: string = this.sections[0].id;
   juridictionList: JuridictionInterface[] = [];
   juridictionName: string = '';
   extractBackupId: number | null = null;
