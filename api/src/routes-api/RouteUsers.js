@@ -130,7 +130,7 @@ export default class RouteUsers extends Route {
         // check firstname and lastname
         if (email.indexOf((firstName || '').toLowerCase()) === -1 || email.indexOf((lastName || '').toLowerCase()) === -1) {
           await this.models.Notifications.toSupport(
-            "Control du mail d'un agent",
+            "Contrôle du mail d'un agent",
             `Il est recommandé de contrôler le mail de l'agent <b>${email}</b> afin d'être sûr qu'il soit valide !<br/><br/>Les informations nominatives de l’utilisateur saisies par l’utilisateur ne correspondent pas exactement au courriel renseigné.`,
           )
         }
@@ -224,19 +224,18 @@ export default class RouteUsers extends Route {
     const allBackups = await this.model.models.HRBackups.getAll()
     const allIelst = await this.model.models.TJ.getAll()
 
-    const activeBackupIdSet = new Set(
-      (Array.isArray(allIelst) ? allIelst : [])
-        .filter((tj) => tj && tj.enabled === true)
-        .map((tj) => tj.backup_id)
-        .filter((id) => id !== null && id !== undefined),
-    )
+    const activeBackupIdSet = {}
+    allIelst.forEach((tj) => {
+      activeBackupIdSet[tj.backup_id] = tj.enabled
+    })
 
-    const filteredBackups = (Array.isArray(allBackups) ? allBackups : []).filter((b) => activeBackupIdSet.has(b.id))
+    const filteredBackups = (Array.isArray(allBackups) ? allBackups : []).filter((b) => activeBackupIdSet[b.id] || activeBackupIdSet[b.id] === undefined)
 
     this.sendOk(ctx, {
       list,
       ventilations: filteredBackups,
       access: accessList,
+      groups: await this.model.models.Groups.listGroups(),
     })
   }
 
@@ -424,6 +423,22 @@ export default class RouteUsers extends Route {
   }
 
   /**
+   * Interface pour avoir les groupes de juridictions d'un utilisateur connecté
+   * ainsi que ses juridictions n'appartenant à aucun groupe
+   */
+  @Route.Get({
+    accesses: [Access.isExist],
+  })
+  async getUserGroups(ctx) {
+    const { groups, backupsWithoutGroup } = await this.models.Groups.listGroupsForUser(ctx.state.user.id)
+
+    this.sendOk(ctx, {
+      groups,
+      backupsWithoutGroup,
+    })
+  }
+
+  /**
    * Liste des utilisateurs ayant accès à la juridiction
    */
   @Route.Post({
@@ -437,13 +452,17 @@ export default class RouteUsers extends Route {
 
     const hasAccess = await this.model.hasAdminAccessToJuridiction(ctx.state.user.id, juridictionId)
     if (hasAccess) {
-      const users = await this.model.getUsersJuridictions(juridictionId)
+      const backupIds = (await this.models.HRBackups.getBackupsInSameGroup(juridictionId)).map((backup) => backup.id)
+      const group = await this.model.models.Groups.getGroupsByBackupId(juridictionId, ctx.state.user.id);
+      const users = await this.model.getUsersJuridictions(backupIds, ctx.state.user.id)
       this.sendOk(ctx, {
         users,
+        group,
       })
     } else {
       this.sendOk(ctx, {
         users: [],
+        group: null,
       })
     }
   }
@@ -456,14 +475,15 @@ export default class RouteUsers extends Route {
       userId: Types.number(),
       access: Types.any(),
       referentielIds: Types.any(),
+      backupIds: Types.any(),
       juridictionId: Types.number(),
     }),
     accesses: [Access.isLogin],
   })
   async updateUserOfJuridictionsByLocalAdmin(ctx) {
-    const { userId, access, referentielIds, juridictionId } = this.body(ctx)
+    const { userId, access, referentielIds, backupIds, juridictionId } = this.body(ctx)
 
-    await this.model.updateUserOfJuridictionsByLocalAdmin(ctx.state.user.id, { userId, access, referentielIds, juridictionId })
+    await this.model.updateUserOfJuridictionsByLocalAdmin(ctx.state.user.id, { userId, access, referentielIds, backupIds, juridictionId })
 
     this.sendOk(ctx, 'Ok')
   }

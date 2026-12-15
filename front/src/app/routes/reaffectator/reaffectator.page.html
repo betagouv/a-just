@@ -185,7 +185,7 @@
         <div class="actions"></div>
       </div>
       <div class="sub-content-list">
-        @for (hr of list.hrFiltered; track hr.id; let index = $index) {
+        @for (hr of list.hrFiltered; track personKey(hr); let index = $index) {
         @if (canViewAgent(hr)) {
         @if (duringPrint && hr.isModify) {
         <ng-container *ngTemplateOutlet="
@@ -198,12 +198,10 @@
                     }
                   "></ng-container>
         }
-        @if ((duringPrint && hr.isModify) || !duringPrint) {
         <ng-container *ngTemplateOutlet="
                     rowPerson;
                     context: { hr: hr, list: list, mainIndex: mainIndex, isCheckable: !duringPrint }
                   "></ng-container>
-        }
         }
         }
       </div>
@@ -232,20 +230,21 @@
 </ng-template>
 
 <ng-template #rowPerson let-hr="hr" let-list="list" let-mainIndex="mainIndex" let-isCheckable="isCheckable">
-  @if (!isolatePersons || (isolatePersons && (list.personSelected.indexOf(hr.id) !== -1 || hr.isModify))) {
+  @if (!isolatePersons || (isolatePersons && (list.personSelected.indexOf(personKey(hr)) !== -1 || hr.isModify))) {
   <div class="item-list" [class.is-modify]="hr.isModify"
-    [class.is-selected]="isCheckable ? list.personSelected.indexOf(hr.id) !== -1 : false"
-    [style.opacity]="isCheckable ? hr.opacity : 1" [id]="'human-' + hr.id">
+    [class.is-selected]="isCheckable ? list.personSelected.indexOf(personKey(hr)) !== -1 : false"
+    [style.opacity]="isCheckable ? hr.opacity : 1" [id]="'human-' + personKey(hr)">
     <div class="profil item">
       <div class="text">
         <div class="name">
-          <div class="check-item" [ngClass]="{ selected: isCheckable && list.personSelected.indexOf(hr.id) !== -1 }"
+          <div class="check-item" [ngClass]="{ selected: isCheckable && list.personSelected.indexOf(personKey(hr)) !== -1 }"
             (click)="toogleCheckPerson(mainIndex, hr)"></div>
           <p>{{ hr.firstName }} {{ hr.lastName }}</p>
           @if (hr.comment) {
           <div class="tooltip">
             <mat-icon>message</mat-icon>
-            <span class="tooltiptext global-tooltiptext" [innerHTML]="hr.comment | sanitizeHtml"></span>
+            <aj-text-editor class="tooltiptext global-tooltiptext" [value]="hr.comment"
+              [defaultReadOnly]="true"></aj-text-editor>
           </div>
           }
         </div>
@@ -276,10 +275,10 @@
     </div>
     <div class="activities">
       <div class="flex-1"></div>
-      @defer (on viewport; prefetch on idle;) {
+      @defer (on viewport; when duringPrint; prefetch on idle;) {
       <panel-activities [activities]="hr.currentActivities" [id]="hr.id" [header]="false" [selected]="true"
         class="dark-mode" (referentielChange)="updateHRReferentiel(hr, $event, mainIndex)"
-        [updateRefentielOnLoad]="false" [canSelectedTopReferentiel]="true"
+        [updateRefentielOnLoad]="false" [canSelectedTopReferentiel]="true" [showSubBackups]="false"
         [readonly]="!userService.canEditReaffectator()"></panel-activities>
       } @placeholder {
       <div class="flex-1"></div>

@@ -1,5 +1,5 @@
 import { Component, ViewChildren, QueryList, ElementRef, inject, ViewChild, computed, Signal } from '@angular/core'
-import { FormControl, FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms'
+import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms'
 import { Title } from '@angular/platform-browser'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { WrapperNoConnectedComponent } from '../../components/wrapper-no-connected/wrapper-no-connected.component'
@@ -9,13 +9,17 @@ import { ServerService } from '../../services/http-server/server.service'
 import { SSOService } from '../../services/sso/sso.service'
 import { MIN_PASSWORD_LENGTH } from '../../utils/user'
 import { isProfessionalEmailDomain } from '../../utils/string'
+import { AutocompleteComponent, AutocompleteOption } from '../../components/autocomplete/autocomplete.component'
+import { arrondissementLabel } from '../../utils/arrondissement'
+import { JuridictionInterface } from '../../interfaces/juridiction'
+import { sortBy } from 'lodash'
 
 /**
  * Page d'inscription
  */
 @Component({
   standalone: true,
-  imports: [WrapperNoConnectedComponent, FormsModule, CommonModule, RouterLink, ReactiveFormsModule],
+  imports: [WrapperNoConnectedComponent, FormsModule, CommonModule, RouterLink, ReactiveFormsModule, AutocompleteComponent],
   templateUrl: './signup.page.html',
   styleUrls: ['./signup.page.scss'],
 })
@@ -30,8 +34,8 @@ export class SignupPage {
 
   @ViewChildren('input') inputs: QueryList<ElementRef> = new QueryList<ElementRef>()
 
-  @ViewChild('tjSelect') tjSelect!: ElementRef<HTMLSelectElement>
-  @ViewChild('fctSelect') fctSelect!: ElementRef<HTMLSelectElement>
+  @ViewChild('tjSelect') tjSelect!: AutocompleteComponent
+  @ViewChild('fctSelect') fctSelect!: AutocompleteComponent
   @ViewChild('checkbox') checkboxEl!: ElementRef<HTMLInputElement>
 
   /**
@@ -65,11 +69,14 @@ export class SignupPage {
   /**
    * Mot de passe paramètres de validation
    */
-  passwordStrength = {
-    length: false,
-    char: false,
-    number: false,
-    majuscule: false,
+  get passwordStrength() {
+    const password = this.form.controls['password'].value || ''
+    return {
+      length: password.length >= MIN_PASSWORD_LENGTH,
+      char: /[!@#$%&*_?-]/.test(password),
+      number: /\d/.test(password),
+      majuscule: /[A-Z]/.test(password),
+    }
   }
   /**
    * Liste des fonctions (1VP, VP, ...)
@@ -106,7 +113,14 @@ export class SignupPage {
           'Cadre greffier/ière',
         ]
   })
-  tjs: any[] = []
+  fonctionOptions: Signal<AutocompleteOption[]> = computed(() =>
+    [...this.fonctions(), 'Autre'].map((label, index) => ({
+      id: index + 1,
+      label,
+    })),
+  )
+  tjs: JuridictionInterface[] = []
+  tjOptions: AutocompleteOption[] = []
   provider: string = ''
 
   /**
@@ -123,6 +137,7 @@ export class SignupPage {
   constructor() {
     this.title.setTitle((this.userService.isCa() ? 'A-Just CA | ' : 'A-Just TJ | ') + 'Embarquement')
     this.loadTj()
+    this.userService.getInterfaceType().then(() => this.buildTjOptions())
 
     this.route.queryParams.subscribe((p: any) => {
       this.paramsUrl = p
@@ -149,6 +164,36 @@ export class SignupPage {
   }
 
   /**
+   * Les champs requis de l'étape 1 sont renseignés et valides.
+   */
+  get canContinue(): boolean {
+    const { email, password, passwordConf, firstName, lastName, checkbox } = this.form.getRawValue()
+    return Boolean(
+      firstName?.trim() &&
+      lastName?.trim() &&
+      this.selectedFonctionId !== null &&
+      email?.trim() &&
+      Validators.email(this.form.controls['email']) === null &&
+      (this.paramsUrl?.email || isProfessionalEmailDomain(email)) &&
+      (this.provider || (Object.values(this.passwordStrength).every(Boolean) && password === passwordConf)) &&
+      checkbox,
+    )
+  }
+
+  /**
+   * Les champs requis pour terminer l'inscription sont renseignés et valides.
+   */
+  get canSubmit(): boolean {
+    const { fonction, fonctionAutre, responsable } = this.form.getRawValue()
+    return Boolean(
+      (this.provider || this.canContinue) &&
+      this.selectedTjId !== null &&
+      this.selectedFonctionId !== null &&
+      (fonction !== 'Autre' || (fonctionAutre?.trim() && responsable?.trim())),
+    )
+  }
+
+  /**
    * Envoi des informations d'inscriptions
    * @returns
    */
@@ -165,13 +210,13 @@ export class SignupPage {
       } else {
         alert('Vous devez saisir un TJ')
       }
-      this.focusSoon(() => this.tjSelect?.nativeElement.focus())
+      this.focusSoon(() => this.tjSelect?.focus())
       return
     }
 
     if (!fonction) {
       alert('Vous devez saisir une fonction')
-      this.focusSoon(() => this.fctSelect?.nativeElement.focus())
+      this.focusSoon(() => this.fctSelect?.focus())
       return
     }
 
@@ -187,6 +232,8 @@ export class SignupPage {
       this.focusSoon(() => this.focusByControlName('responsable'))
       return
     }
+
+    if (!this.canSubmit) return
 
     if (fonction === 'Autre') fonction = fonctionAutre + ' - Resp hiér : ' + responsable
 
@@ -204,7 +251,7 @@ export class SignupPage {
    * @returns
    */
   onStepTwo() {
-    let { email, password, firstName, lastName, passwordConf, fonction, tj, checkbox } = this.form.value
+    let { email, password, firstName, lastName, passwordConf, fonction, tj, checkbox } = this.form.getRawValue()
 
     if (!firstName || !lastName) {
       alert('Vous devez saisir un nom et un prénom')
@@ -224,13 +271,13 @@ export class SignupPage {
       return
     }
 
-    if (!password) {
+    if (!this.provider && !password) {
       alert('Vous devez saisir un mot de passe')
       this.focusSoon(() => this.focusByControlName('password'))
       return
     }
 
-    if (!passwordConf) {
+    if (!this.provider && !passwordConf) {
       alert('Vous devez confirmer votre mot de passe')
       this.focusSoon(() => this.focusByControlName('passwordConf'))
       return
@@ -246,11 +293,8 @@ export class SignupPage {
       return
     }
 
-    var arrayOfSp = ['!', '@', '#', '$', '%', '&', '*', '_', '?', '-']
-    var regex = '[' + arrayOfSp.join('') + ']'
-
     if (!this.paramsUrl?.provider) {
-      if (!password || password.length < MIN_PASSWORD_LENGTH || !password.match(/\d/) || !new RegExp(regex).test(password) || !password.match(/[A-Z]/g)) {
+      if (!Object.values(this.passwordStrength).every(Boolean)) {
         alert('Vous devez saisir un mot de passe qui remplit les critères obligatoires')
         this.focusSoon(() => this.focusByControlName('password'))
         return
@@ -263,7 +307,7 @@ export class SignupPage {
       }
     }
 
-    this.signUpStep = 2
+    if (this.canContinue) this.signUpStep = 2
   }
 
   /**
@@ -272,32 +316,6 @@ export class SignupPage {
    */
   getStepColor() {
     return this.signUpStep === 1 ? '#eeeeee' : '#000091'
-  }
-
-  /**
-   * Vérifie la robustesse du mot de passe
-   * @param event
-   */
-  checkStrength(event: any) {
-    const password = event.target.value
-
-    if (password && password.match(/\d/)) {
-      this.passwordStrength.number = true
-    } else this.passwordStrength.number = false
-
-    var arrayOfSp = ['!', '@', '#', '$', '%', '&', '*', '_', '?', '-']
-    var regex = '[' + arrayOfSp.join('') + ']'
-    if (password && new RegExp(regex).test(password)) {
-      this.passwordStrength.char = true
-    } else this.passwordStrength.char = false
-
-    if (password && password.length > MIN_PASSWORD_LENGTH) {
-      this.passwordStrength.length = true
-    } else this.passwordStrength.length = false
-
-    if (password && password.match(/[A-Z]/g)) {
-      this.passwordStrength.majuscule = true
-    } else this.passwordStrength.majuscule = false
   }
 
   /**
@@ -316,16 +334,19 @@ export class SignupPage {
   }
 
   /**
-   * Enregistre la fonction
-   * @param event
+   * Id de la fonction actuellement choisie
    */
-  setFonc(event: any) {
-    this.fonctions().map((fct) => {
-      if (fct === event.value) {
-        this.form.controls['fonction'].setValue(fct)
-      }
-    })
-    if (event.value === 'Autre') this.form.controls['fonction'].setValue('Autre')
+  get selectedFonctionId(): number | null {
+    const selectedLabel = this.form.controls['fonction'].value
+    return this.fonctionOptions().find((option) => option.label === selectedLabel)?.id ?? null
+  }
+
+  /**
+   * Enregistre la fonction
+   * @param option
+   */
+  setFonc(option: AutocompleteOption | null) {
+    this.form.controls['fonction'].setValue(option?.label || null)
   }
 
   /**
@@ -333,21 +354,55 @@ export class SignupPage {
    */
   loadTj() {
     this.serverService.get('juridictions/get-all-visibles').then((data) => {
-      this.tjs = data.data
-      //this.tjs = data.data.map((x: any) => { return { ...x, label: x.label.slice(3) } })
+      this.tjs = data.data || []
+      this.buildTjOptions()
     })
   }
 
   /**
-   * Enregistre la valeur de TJ choisie
-   * @param event
+   * Construit les options de juridictions et d'arrondissements
    */
-  setTj(event: any) {
-    this.tjs.map((tj) => {
-      if (tj.id === +event.value) {
-        this.form.controls['tj'].setValue(tj.label)
+  private buildTjOptions() {
+    const list: JuridictionInterface[] = this.tjs.reduce((acc: JuridictionInterface[], tj: JuridictionInterface) => {
+      const groupId = tj.group?.id
+      if (groupId && !acc.find((t) => t.group?.id === groupId)) {
+        acc.push({
+          ...tj,
+          id: groupId * -1,
+          label: arrondissementLabel(tj.group, !this.userService.isCa()),
+        })
       }
-    })
+
+      acc.push(tj)
+
+      return acc
+    }, [])
+
+    this.tjOptions = sortBy(
+      list.map((tj) => ({
+        id: tj.id,
+        label: tj.label,
+        groupId: tj.group?.id ?? null,
+        groupLabel: tj.group ? arrondissementLabel(tj.group, !this.userService.isCa()) : '',
+      })),
+      ['groupId', 'label'],
+    )
+  }
+
+  /**
+   * Id du TJ / CA actuellement choisi
+   */
+  get selectedTjId(): number | null {
+    const selectedLabel = this.form.controls['tj'].value
+    return this.tjOptions.find((option) => option.label === selectedLabel)?.id ?? null
+  }
+
+  /**
+   * Enregistre la valeur de TJ choisie
+   * @param option
+   */
+  setTj(option: AutocompleteOption | null) {
+    this.form.controls['tj'].setValue(option?.label || null)
   }
 
   onUseSSO() {
@@ -374,11 +429,13 @@ export class SignupPage {
   }
 
   /**
-   * Empêche la soumission du formulaire lorsque l'utilisateur presse la touche "Entrée"
+   * Empêche la soumission depuis un champ, tout en gardant les boutons accessibles au clavier
    * @param event
    */
   preventSubmit(event: KeyboardEvent) {
-    if (event.key === 'Enter') {
+    const target = event.target
+    const isButton = target instanceof HTMLButtonElement || (target instanceof HTMLInputElement && target.type === 'submit')
+    if (event.key === 'Enter' && !isButton) {
       event.preventDefault()
     }
   }

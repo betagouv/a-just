@@ -1,4 +1,5 @@
 @use '../../styles/utils.scss' as utils;
+@use '../../styles/animations.scss' as animations;
 
 :host {
   .logo {
@@ -23,12 +24,14 @@
 
   .tj {
     display: flex;
+    width: 100%;
+    margin-bottom: 24px;
   }
 
   .sub-label {
     font-size: 12px;
     color: utils.$colors-cgray;
-    margin-bottom: 12px;
+    margin-bottom: 24px;
 
     &.password {
       display: flex;
@@ -50,7 +53,7 @@
         width: 13.3px;
         height: 13.3px;
         background-color: utils.$colors-cblue;
-        color: white;
+        color: utils.$colors-white;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -77,18 +80,28 @@
 
   .next-step {
     cursor: pointer;
+    width: 100%;
     height: 48px;
+    line-height: normal;
+    border-radius: 0;
     background-color: utils.$colors-primary;
+    color: utils.$colors-bgProgressBar;
     font-size: 18px;
     font-weight: 500;
     text-align: center;
     display: flex;
     align-items: center;
     justify-content: center;
+    transition: opacity animations.$duration-normal animations.$ease-default;
 
-    p {
-      color: utils.$colors-bgProgressBar !important;
+    &:not(:disabled):hover {
+      opacity: .8;
     }
+
+    &:focus {
+      border: 3px solid black;
+    }
+
   }
 
   .checkbox-container {
@@ -123,10 +136,13 @@
     }
   }
 
-  input[type=text],
-  input[type=email],
-  input[type=password] {
+  input[type="text"],
+  input[type="password"] {
     margin-bottom: 24px;
+  }
+
+  input[type="email"] {
+    margin-bottom: 12px;
   }
 
   .no-margin {
@@ -135,23 +151,17 @@
 
   .password-line {
     display: flex;
+    justify-content: space-between;
+    flex: 1;
 
-    div {
-      &:last-child {
-        display: flex;
-        justify-content: flex-end;
+    span {
+      font-size: 14px;
+      user-select: none;
 
-        span {
-          font-size: 14px;
-
-          input {
-            position: relative;
-            top: 1px;
-          }
-        }
+      input {
+        position: relative;
+        top: 1px;
       }
-
-      flex: 1;
     }
   }
 
@@ -175,11 +185,18 @@
       font-size: 1.125em;
       height: 48px;
       line-height: 48px;
+      transition: opacity animations.$duration-normal animations.$ease-default;
+      cursor: pointer;
 
       i {
         margin-right: 12px;
         position: relative;
       }
+
+      &:hover {
+        opacity: .8;
+      }
+
     }
   }
 }
@@ -188,8 +205,19 @@
   margin-bottom: 32px;
   font-size: 16px;
 
+  p {
+    cursor: pointer;
+    user-select: none;
+  }
+
   a {
     color: utils.$colors-cblack;
+    transition: opacity animations.$duration-normal animations.$ease-default;
+
+    &:hover {
+      opacity: 0.8;
+    }
+
   }
 
   input.large {
@@ -203,6 +231,7 @@
   input[type='checkbox'] {
     margin-right: 8px;
     margin-bottom: 0;
+    cursor: pointer;
   }
 }
 
@@ -256,6 +285,21 @@
 .box-signup {
   padding: 1.5em;
   border: solid 1px utils.$colors-cgraylightv3;
+
+  .big-button {
+    cursor: pointer;
+    transition: opacity animations.$duration-normal animations.$ease-default;
+
+    &:not(:disabled):hover {
+      opacity: .8;
+    }
+  }
+
+  .next-step:disabled,
+  .big-button:disabled {
+    cursor: not-allowed;
+    opacity: .5;
+  }
 }
 
 .back-step {
@@ -269,6 +313,6 @@
 
 .checkbox-container input.large:focus,
 .checkbox-container input.large:focus-visible {
-  outline: 2px solid #000091;
+  outline: 2px solid utils.$colors-primary;
   outline-offset: 2px;
 }

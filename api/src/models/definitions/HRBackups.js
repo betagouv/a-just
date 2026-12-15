@@ -25,7 +25,16 @@ export default (sequelizeInstance) => {
         type: Sequelize.BOOLEAN,
         allowNull: true,
       },
+      // numéro de groupe des juridictions
       group: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+      },
+      group_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+      },
+      group_id_rank: {
         type: Sequelize.INTEGER,
         allowNull: true,
       },
@@ -59,7 +68,9 @@ export default (sequelizeInstance) => {
   Model.associate = function (models) {
     Model.hasOne(models.UserVentilations, { foreignKey: 'hr_backup_id', sourceKey: 'id' })
     Model.hasMany(models.HumanResources, { foreignKey: 'backup_id', sourceKey: 'id' })
+    Model.hasOne(models.HRBackupsGroupsIds, { foreignKey: 'hr_backup_id', sourceKey: 'id' })
     Model.hasOne(models.TJ, { foreignKey: 'backup_id', sourceKey: 'id' })
+    Model.hasOne(models.Groups, { foreignKey: 'id', sourceKey: 'group_id' })
 
     return models
   }

@@ -1,0 +1,102 @@
+@use "../../styles/utils.scss" as utils;
+
+.back {
+  margin-bottom: 16px;
+
+  a {
+    color: utils.$colors-primary;
+  }
+}
+
+.intro {
+  max-width: 760px;
+  margin-bottom: 24px;
+  line-height: 1.5;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+
+  label {
+    width: 100%;
+  }
+
+  .option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+  }
+
+  button {
+    background: utils.$colors-primary;
+    color: utils.$colors-white;
+    border: 0;
+    border-radius: 4px;
+    padding: 8px 16px;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+}
+
+.phase,
+.count,
+.summary {
+  margin: 8px 0;
+}
+
+.progress {
+  width: min(560px, 100%);
+  height: 14px;
+  margin-top: 12px;
+  background: utils.$colors-borderSelect;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-bar {
+  height: 100%;
+  background: #18753c;
+  width: 0;
+}
+
+.error {
+  color: utils.$colors-creddark;
+}
+
+button.secondary {
+  margin: 8px 0 16px;
+  background: utils.$colors-white;
+  color: utils.$colors-primary;
+  border: 1px solid utils.$colors-primary;
+  border-radius: 4px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+.log {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  max-width: 960px;
+
+  li {
+    padding: 8px 0;
+    border-top: 1px solid utils.$colors-borderSelect;
+    font-size: 13px;
+    line-height: 1.4;
+    word-break: break-word;
+  }
+
+  .error {
+    color: utils.$colors-creddark;
+  }
+}

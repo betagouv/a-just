@@ -83,12 +83,22 @@ export default (sequelizeInstance, Model) => {
    * @param {*} nodeUpdated
    * @returns
    */
-  Model.getLastUpdateByActivityAndNode = async (activityId, nodeUpdated) => {
+  Model.getLastUpdateByActivityAndNode = async (activityIds, nodesUpdated) => {
+    if (!Array.isArray(activityIds)) {
+      activityIds = [activityIds]
+    }
+    if (!Array.isArray(nodesUpdated)) {
+      nodesUpdated = [nodesUpdated]
+    }
+    if (!activityIds.length || !nodesUpdated.length) {
+      return []
+    }
+
     const listUpdated = await Model.findAll({
-      attributes: ['user_id', 'updated_at', 'value'],
+      attributes: ['id', 'activity_id', 'activity_node_updated', 'user_id', 'updated_at', 'value'],
       where: {
-        activity_id: activityId,
-        activity_node_updated: nodeUpdated,
+        activity_id: activityIds,
+        activity_node_updated: nodesUpdated,
       },
       include: [
         {
@@ -96,23 +106,28 @@ export default (sequelizeInstance, Model) => {
           attributes: ['first_name', 'last_name'],
         },
       ],
-      order: [['updated_at', 'desc']],
-      limit: 1,
+      order: [['id', 'DESC']],
       raw: true,
     })
 
-    if (listUpdated.length > 0) {
-      return {
-        user: {
-          firstName: listUpdated[0]['User.first_name'],
-          lastName: listUpdated[0]['User.last_name'],
+    const seen = new Set()
+    return listUpdated.flatMap((l) => {
+      const key = `${l.activity_id}:${l.activity_node_updated}`
+      if (seen.has(key)) return []
+      seen.add(key)
+      return [
+        {
+          activityId: l.activity_id,
+          nodeUpdated: l.activity_node_updated,
+          user: {
+            firstName: l['User.first_name'],
+            lastName: l['User.last_name'],
+          },
+          value: l.value,
+          date: l.updated_at,
         },
-        value: listUpdated[0].value,
-        date: listUpdated[0].updated_at,
-      }
-    }
-
-    return null
+      ]
+    })
   }
 
   /**
@@ -120,12 +135,16 @@ export default (sequelizeInstance, Model) => {
    * @param {*} HRBackupId
    * @returns
    */
-  Model.getLasHumanActivites = async (HRBackupId, userId) => {
-    const referentiel = (await Model.models.ContentieuxReferentiels.getReferentiels(HRBackupId, false, null, false, false, userId)) || []
+  Model.getLasHumanActivites = async (HRBackupIds, userId) => {
+    if (!Array.isArray(HRBackupIds)) {
+      HRBackupIds = [HRBackupIds]
+    }
+
+    const referentiel = (await Model.models.ContentieuxReferentiels.getReferentiels(HRBackupIds, null, false, null, false, false, userId)) || []
 
     const getHistory = async (historyId = null, activityId = null, contentieuxId = null, activityDate = null) => {
       const whereActivity = {
-        hr_backup_id: HRBackupId,
+        hr_backup_id: HRBackupIds,
       }
       const whereHistory = {}
 

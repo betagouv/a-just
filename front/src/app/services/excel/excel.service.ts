@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core'
+import { Injectable, inject } from '@angular/core'
 import * as Sentry from '@sentry/browser'
 import { HumanResourceService } from '../human-resource/human-resource.service'
 import { BehaviorSubject } from 'rxjs'
@@ -14,6 +14,7 @@ import { ContentieuReferentielInterface } from '../../interfaces/contentieu-refe
 import { setTimeToMidDay } from '../../utils/dates'
 import { exposeDownloadToCypress, getE2EExportMaxMs } from '../../utils/test-download'
 import { IMPORT_ETP_TEMPLATE } from '../../constants/documentation'
+import { configureEtptSummary } from './etpt-summary'
 
 /**
  * Excel file details
@@ -31,6 +32,22 @@ const EXCEL_EXTENSION = '.xlsx'
   providedIn: 'root',
 })
 export class ExcelService extends MainClass {
+  /**
+   * Service d'human resource
+   */
+  humanResourceService = inject(HumanResourceService)
+  /**
+   * Service d'http
+   */
+  serverService = inject(ServerService)
+  /**
+   * Service d'utilisateur
+   */
+  userService = inject(UserService)
+  /**
+   * Service d'application
+   */
+  appService = inject(AppService)
   /**
    * Categories selectionnées par l'utilisateur
    */
@@ -171,10 +188,56 @@ export class ExcelService extends MainClass {
 
   // Affiche un message d'erreur spécifique si pas de valeurs, sinon message générique
   private showExtractionError(err: any) {
-    const msg = 'Aucunes données à exporter pour les critères sélectionnés'
+    const noValuesMsg = 'Aucunes données à exporter pour les critères sélectionnés'
     console.error('[extractor] error', err)
-    const isNoValues = err && ((err.message && err.message === msg) || err === msg)
-    alert(isNoValues ? msg : 'Erreur génération fichier')
+    const message = typeof err === 'string' ? err : err?.message || ''
+
+    if (message === noValuesMsg || message === 'no values') {
+      this.appService.alert.next({
+        title: 'Aucune donnée à exporter',
+        text: 'Aucun agent ne correspond à la période et aux catégories sélectionnées.<br/><br/>Élargissez la période ou modifiez les catégories, puis relancez l’export.',
+        okText: 'Fermer',
+        classPopin: 'width-600',
+      })
+      return
+    }
+
+    if (message.startsWith('Colonne introuvable : ')) {
+      const column = this.escapeAlertHtml(message.slice('Colonne introuvable : '.length))
+      this.appService.alert.next({
+        title: 'L’export n’a pas pu être généré',
+        text:
+          `La colonne « ${column} » est introuvable dans les données de la juridiction.<br/><br/>` +
+          'L’extracteur en a besoin pour calculer les formules du fichier Excel. Elle manque lorsque l’intitulé d’un contentieux du référentiel ne correspond plus à celui attendu, par exemple juges des enfants, juges d’instruction ou contentieux des mineurs.<br/><br/>' +
+          'Si des agents figurent bien sur la période choisie, contactez l’équipe A\u2011JUST.',
+        okText: 'Fermer',
+        classPopin: 'width-600',
+      })
+      return
+    }
+
+    if (message === 'Le nombre doit être supérieur à 0.') {
+      this.appService.alert.next({
+        title: 'L’export n’a pas pu être généré',
+        text:
+          'Le fichier Excel n’a pas pu être construit : le tableau ne contient aucune colonne exploitable, ou une colonne attendue par l’extracteur est absente.<br/><br/>' +
+          'Vérifiez la période et les catégories. Si des agents sont bien présents, un intitulé du référentiel de contentieux ne correspond plus aux colonnes du fichier. Contactez alors l’équipe A\u2011JUST.',
+        okText: 'Fermer',
+        classPopin: 'width-600',
+      })
+      return
+    }
+
+    this.appService.alert.next({
+      title: 'L’export n’a pas abouti',
+      text: 'Le fichier n’a pas pu être généré. Relancez l’export dans quelques instants. Si le problème persiste, contactez l’équipe A\u2011JUST.',
+      okText: 'Fermer',
+      classPopin: 'width-600',
+    })
+  }
+
+  private escapeAlertHtml(value: string): string {
+    return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   }
 
   /**
@@ -184,12 +247,7 @@ export class ExcelService extends MainClass {
    * @param userService
    * @param appService
    */
-  constructor(
-    private humanResourceService: HumanResourceService,
-    private serverService: ServerService,
-    private userService: UserService,
-    private appService: AppService,
-  ) {
+  constructor() {
     super()
   }
 
@@ -603,6 +661,12 @@ export class ExcelService extends MainClass {
     const indexTabAjust = this.findIndexByName(report.worksheets, 'ETPT A-JUST') || 0
 
     report = this.userService.isTJ() ? await this.setJuridictionPickers(report, viewModel) : this.setMatriceJuridiction(report, viewModel)
+
+    // On cache les onglets si la juridiction est une juridiction de TPRX et qu'il n'y a pas de liste de TPRX
+    if (this.humanResourceService.isTPRX()) {
+      report = this.hideWorksheets(report, ['ETPT_TPRX_DDG', 'ETPT_TJ_DDG', 'ETPT_CPH_DDG', 'ETPT_ATTJ_DDG'])
+    }
+
     //console.log(report.worksheets[this.findIndexByName(report.worksheets, 'ETPT Format DDG DETAIL') || 0])
     report = this.setRedGapConditionnalFormating(report, viewModel)
     report = this.setYellowMainDetailsConditionnalFormating(report, viewModel)
@@ -936,7 +1000,11 @@ export class ExcelService extends MainClass {
   getExcelFormulaFormat(array: string[], index: number, referentiel: string[], separator = ',') {
     let str = ''
     for (let i = 0; i < array.length; i++) {
-      let value = this.numberToExcelColumn(this.findIndexByPrefix(referentiel, array[i]) + 1)
+      const columnIndex = this.findIndexByPrefix(referentiel, array[i])
+      if (columnIndex < 0) {
+        throw new Error(`Colonne introuvable : ${array[i]}`)
+      }
+      let value = this.numberToExcelColumn(columnIndex + 1)
       if (value && value.length) str += value + index + separator
     }
     return this.removeLastSeparator(str, separator)
@@ -962,6 +1030,29 @@ export class ExcelService extends MainClass {
    */
   getArrayLength<T>(array: T[] | null | undefined): number {
     return Array.isArray(array) ? array.length : 0
+  }
+
+  /**
+   * Masque des onglets du classeur. Les formules qui les référencent restent calculées.
+   * @param report
+   * @param names
+   */
+  hideWorksheets(report: any, names: string[]) {
+    const hidden = new Set<number>()
+    names.forEach((name) => {
+      const index = this.findIndexByName(report.worksheets, name)
+      if (index == null) return
+      report.worksheets[index].state = 'hidden'
+      hidden.add(index)
+    })
+
+    const active = report.views?.[0]?.activeTab
+    if (active != null && hidden.has(active)) {
+      const next = report.worksheets.findIndex((worksheet: any, index: number) => !hidden.has(index) && worksheet.state !== 'hidden')
+      if (next >= 0) report.views[0].activeTab = next
+    }
+
+    return report
   }
 
   /**
@@ -1119,15 +1210,19 @@ export class ExcelService extends MainClass {
     const etptDDGIndex = this.findIndexByName(report.worksheets, 'ETPT Format DDG') || 0
 
     // ECART CTX MINEURS  ONGLET DDG
-    report.worksheets[etptDDGIndex].getCell(
-      this.getExcelFormulaFormat(['Ecart CTX MINEURS → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
-    ).value = {
-      formula:
-        '=ROUND(' +
-        this.getExcelFormulaFormat(['7. TOTAL CONTENTIEUX DES MINEURS'], indexCell, viewModel.days1) +
-        '-(' +
-        this.getExcelFormulaFormat(['7.1. ACTIVITÉ CIVILE', '7.2. ACTIVITÉ PÉNALE'], indexCell, viewModel.days1, '+') +
-        '),3)',
+    try {
+      report.worksheets[etptDDGIndex].getCell(
+        this.getExcelFormulaFormat(['Ecart CTX MINEURS → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
+      ).value = {
+        formula:
+          '=ROUND(' +
+          this.getExcelFormulaFormat(['7. TOTAL CONTENTIEUX DES MINEURS'], indexCell, viewModel.days1) +
+          '-(' +
+          this.getExcelFormulaFormat(['7.1. ACTIVITÉ CIVILE', '7.2. ACTIVITÉ PÉNALE'], indexCell, viewModel.days1, '+') +
+          '),3)',
+      }
+    } catch (error) {
+      console.error("Erreur lors du calcul de l'écart CTX MINEURS :", error)
     }
     return report
   }
@@ -1141,32 +1236,40 @@ export class ExcelService extends MainClass {
   setGapsJEJI(report: any, indexCell: number, viewModel: any) {
     const etptDDGIndex = this.findIndexByName(report.worksheets, 'ETPT Format DDG') || 0
 
-    // ECART JE ONGLET DDG
-    report.worksheets[etptDDGIndex].getCell(
-      this.getExcelFormulaFormat(['Ecart JE → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
-    ).value = {
-      formula:
-        '=ROUND(' +
-        this.getExcelFormulaFormat(['6. TOTAL JUGES DES ENFANTS'], indexCell, viewModel.days1) +
-        '-(' +
-        this.getExcelFormulaFormat(['6.1. ACTIVITÉ CIVILE', '6.2. ACTIVITÉ PÉNALE'], indexCell, viewModel.days1, '+') +
-        '),3)',
+    // ECART JE ONGLET
+    try {
+      report.worksheets[etptDDGIndex].getCell(
+        this.getExcelFormulaFormat(['Ecart JE → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
+      ).value = {
+        formula:
+          '=ROUND(' +
+          this.getExcelFormulaFormat(['6. TOTAL JUGES DES ENFANTS'], indexCell, viewModel.days1) +
+          '-(' +
+          this.getExcelFormulaFormat(['6.1. ACTIVITÉ CIVILE', '6.2. ACTIVITÉ PÉNALE'], indexCell, viewModel.days1, '+') +
+          '),3)',
+      }
+    } catch (error) {
+      console.error("Erreur lors du calcul de l'écart JE :", error)
     }
-    // ECART JI ONGLET DDG
-    report.worksheets[etptDDGIndex].getCell(
-      this.getExcelFormulaFormat(['Ecart JI → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
-    ).value = {
-      formula:
-        '=ROUND(' +
-        this.getExcelFormulaFormat(["8. TOTAL JUGES D'INSTRUCTION"], indexCell, viewModel.days1) +
-        '-(' +
-        this.getExcelFormulaFormat(
-          ['8.1. SERVICE GÉNÉRAL', '8.11. ECO-FI HORS JIRS', '8.2. JIRS ÉCO-FI', '8.3. JIRS CRIM-ORG', '8.4. AUTRES SECTIONS SPÉCIALISÉES'],
-          indexCell,
-          viewModel.days1,
-          '+',
-        ) +
-        '),3)',
+    try {
+      // ECART JI ONGLET DDG
+      report.worksheets[etptDDGIndex].getCell(
+        this.getExcelFormulaFormat(['Ecart JI → détails manquants, à rajouter dans A-JUST'], indexCell, viewModel.days1),
+      ).value = {
+        formula:
+          '=ROUND(' +
+          this.getExcelFormulaFormat(["8. TOTAL JUGES D'INSTRUCTION"], indexCell, viewModel.days1) +
+          '-(' +
+          this.getExcelFormulaFormat(
+            ['8.1. SERVICE GÉNÉRAL', '8.11. ECO-FI HORS JIRS', '8.2. JIRS ÉCO-FI', '8.3. JIRS CRIM-ORG', '8.4. AUTRES SECTIONS SPÉCIALISÉES'],
+            indexCell,
+            viewModel.days1,
+            '+',
+          ) +
+          '),3)',
+      }
+    } catch (error) {
+      console.error("Erreur lors du calcul de l'écart JI :", error)
     }
     return report
   }
@@ -1378,8 +1481,13 @@ export class ExcelService extends MainClass {
 
     const worksheet = report.worksheets[worksheetIndex]
 
+    const columnCount = Object.keys(viewModel ?? {}).length
+    if (columnCount <= 0) {
+      throw new Error('Aucunes données à exporter pour les critères sélectionnés')
+    }
+
     // Calculer la dernière colonne dynamiquement basée sur le nombre de colonnes dans days1
-    const lastColumn = this.numberToExcelColumn(Object.keys(viewModel).length)
+    const lastColumn = this.numberToExcelColumn(columnCount)
 
     // Configurer l'autoFilter de la colonne de début jusqu'à la dernière colonne sur la ligne spécifiée
     worksheet.autoFilter = `${startColumn}${headerRow}:${lastColumn}${headerRow}`
@@ -1395,6 +1503,10 @@ export class ExcelService extends MainClass {
    */
   setRedGapConditionnalFormating(report: any, viewModel: any) {
     const etptDDGIndex = this.findIndexByName(report.worksheets, 'ETPT Format DDG') || 0
+    const columnCount = Object.keys(viewModel?.days1 ?? {}).length
+    if (columnCount <= 0) {
+      throw new Error('Aucunes données à exporter pour les critères sélectionnés')
+    }
 
     report.worksheets[etptDDGIndex].conditionalFormattings[0].ref =
       'A3:' +
@@ -1424,7 +1536,8 @@ export class ExcelService extends MainClass {
     // garantir au moins la ligne 2
     const lastRow = Math.max(2, logCount)
 
-    console.log(report.worksheets[etptDDGIndex])
+    //console.log(report.worksheets[etptDDGIndex])
+
     // listes des plages (préfixe jusqu'à la dernière ligne)
     const ranges = ['A2:F', 'G2:N', 'I2:K', 'L2:L', 'N2:N', 'O2:O', 'O2:U', 'Q2:R', 'S2:S', 'U2:U']
 
@@ -1453,7 +1566,7 @@ export class ExcelService extends MainClass {
       type: 'list',
       allowBlank: true,
       formulae: viewModel.tProximite,
-      error: 'Veuillez selectionner une valeur dans le menu déroulant',
+      error: 'Veuillez sélectionner une valeur dans le menu déroulant',
       showErrorMessage: true,
       showInputMessage: true,
     }
@@ -1616,20 +1729,12 @@ export class ExcelService extends MainClass {
    * @returns
    */
   setAgregatAffichage(report: any, viewModel: any) {
-    // ONGLET AGREGAT
-    report.worksheets[3].getCell('A' + +3).dataValidation = {
-      type: 'list',
-      allowBlank: false,
-      formulae: viewModel.tProximite,
-      error: 'Veuillez selectionner une valeur dans le menu déroulant',
-      prompt: 'Selectionner une juridiction pour mettre à jour le tableau de synthèse ci-après',
-      showErrorMessage: true,
-      showInputMessage: true,
-    }
+    configureEtptSummary(report, viewModel, this.userService.isTJ())
+    const summary = report.getWorksheet('Synthèse ETPT')
 
     // ONGLET AGGREGAT MESSAGE SI ECART
-    report.worksheets[3]['_rows'][6].height = 50
-    report.worksheets[3].getCell('F7').value = {
+    summary.getRow(7).height = 50
+    summary.getCell('F7').value = {
       formula:
         "=IF(OR('Synthèse ETPT'!L6<>'Synthèse ETPT'!L7,'Synthèse ETPT'!S6<>'Synthèse ETPT'!S7,'Synthèse ETPT'!U6<>'Synthèse ETPT'!U7),CONCATENATE(\"Temps ventilés sur la période (hors action 99) :\",CHAR(10),\"ℹ️ Des ventilations sont incomplètes, se référer à la colonne R de l’onglet ETPT format DDG\"),\"Temps ventilés sur la période (hors action 99)\")",
       result:

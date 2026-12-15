@@ -13,13 +13,12 @@ import { preformatHumanResources } from '../utils/ventilator'
 import { getBgCategoryColor, getCategoryColor, getHoverCategoryColor } from '../constants/categories'
 import { copyArray } from '../utils/array'
 import { getHumanRessourceList } from '../utils/humanServices'
-import { canHaveUserCategoryAccess, getCategoriesByUserAccess } from '../utils/hr-catagories'
+import { getCategoriesByUserAccess, getCategoriesIdByUserAccess } from '../utils/hr-catagories'
 import { today } from '../utils/date'
 import { findAllSituations, findSituation } from '../utils/human-resource'
 import { orderBy } from 'lodash'
 import { etpLabel } from '../constants/referentiel'
-import { loadOrWarmHR } from '../utils/redis'
-import { HAS_ACCESS_TO_CONTRACTUEL, HAS_ACCESS_TO_GREFFIER, HAS_ACCESS_TO_MAGISTRAT } from '../constants/access'
+import { loadHrWithActivityOnBackups, loadOrWarmHR } from '../utils/redis'
 
 /**
  * Route des fiches
@@ -38,6 +37,53 @@ export default class RouteHumanResources extends Route {
     this.model = params.models.HumanResources
   }
 
+  async assertBackupAccess(ctx, backupId) {
+    const backupIds = await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id)
+    if (!backupIds || backupIds.length === 0) {
+      ctx.throw(403, "Vous n'avez pas accès")
+    }
+    return backupIds
+  }
+
+  async assertHrAccess(ctx, hrId) {
+    if (!(await this.model.haveAccess(hrId, ctx.state.user.id))) {
+      ctx.throw(403, "Vous n'avez pas accès")
+    }
+  }
+
+  /**
+   * Refus si l'agent est ventilé sur une juridiction inaccessible.
+   * @param {*} ctx
+   * @param {number} hrId
+   */
+  async assertCanEditAgent(ctx, hrId) {
+    const backupIds = await this.model.listAssignedBackupIds(hrId)
+    if (!backupIds) {
+      ctx.throw(404, 'Fiche introuvable')
+    }
+    if (!(await this.model.hasAccessToEveryBackup(backupIds, ctx.state.user.id))) {
+      ctx.throw(403, "Cet agent est affecté sur des juridictions auxquelles vous n'avez pas accès")
+    }
+  }
+
+  /**
+   * L'accès complet du groupe autorise à modifier toutes les juridictions d'un agent.
+   * Une juridiction hors groupe s'édite entièrement.
+   * @param {number} userId
+   * @param {number} backupId
+   */
+  async userHasFullGroupAccess(userId, backupId) {
+    const { groups } = await this.models.Groups.listGroupsForUser(userId)
+    const group = (groups || []).find((item) => (item.backups || []).some((backup) => backup.id === Number(backupId)))
+    if (!group) return true
+    return group.fullAccess === true
+  }
+
+  async writeLog(ctx, code, payload) {
+    await this.models.Logs.addLog(code, ctx.state.user.id, payload)
+    this.sendOk(ctx, 'Ok')
+  }
+
   /**
    * Interface de la liste des juridictions
    * @param {*} backupId
@@ -53,9 +99,7 @@ export default class RouteHumanResources extends Route {
     const backups = await this.model.models.HRBackups.list(ctx.state.user.id)
     backupId = backupId || (backups.length ? backups[backups.length - 1].id : null)
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
+    await this.assertBackupAccess(ctx, backupId)
 
     this.sendOk(ctx, {
       backups,
@@ -75,9 +119,7 @@ export default class RouteHumanResources extends Route {
   async removeBackup(ctx) {
     const { backupId } = ctx.params
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
+    await this.assertBackupAccess(ctx, backupId)
 
     await this.model.models.HRBackups.removeBackup(backupId)
 
@@ -99,9 +141,7 @@ export default class RouteHumanResources extends Route {
   async duplicateBackup(ctx) {
     const { backupId, backupName } = this.body(ctx)
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
+    await this.assertBackupAccess(ctx, backupId)
 
     this.sendOk(ctx, await this.model.models.HRBackups.duplicateBackup(backupId, backupName))
   }
@@ -131,12 +171,30 @@ export default class RouteHumanResources extends Route {
   async updateHr(ctx) {
     const { backupId, hr } = this.body(ctx)
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
+    await this.assertBackupAccess(ctx, backupId)
+
+    const scopedToBackup = Number(backupId) > 0 && !(await this.userHasFullGroupAccess(ctx.state.user.id, backupId))
+    if (hr?.id > 0) {
+      await this.assertHrAccess(ctx, hr.id)
+      if (!scopedToBackup) {
+        await this.assertCanEditAgent(ctx, hr.id)
+      }
     }
 
-    // Étape 1 : Mise à jour en base de données
-    const updatedAgent = await this.model.updateHR(hr, backupId)
+    let hrToSave = hr
+    if (scopedToBackup && hr?.situations) {
+      try {
+        hrToSave = {
+          ...hr,
+          situations: await this.model.scopeSituationsToBackup(hr.situations, hr.id, backupId),
+        }
+      } catch (error) {
+        if (error.status === 403) ctx.throw(403, error.message)
+        throw error
+      }
+    }
+
+    const updatedAgent = await this.model.updateHR(hrToSave, backupId)
 
     if (!updatedAgent?.id) {
       console.error('❌ Impossible de récupérer un agent valide après updateHR', updatedAgent)
@@ -158,6 +216,7 @@ export default class RouteHumanResources extends Route {
 
     // Vérifie l'accès
     if (await this.models.HumanResources.haveAccess(hrId, ctx.state.user.id)) {
+      await this.assertCanEditAgent(ctx, hrId)
       const removedAgent = await this.model.removeHR(hrId)
 
       if (removedAgent && removedAgent.backupId) {
@@ -183,7 +242,6 @@ export default class RouteHumanResources extends Route {
   async removeHRTest(ctx) {
     if (process.env.NODE_ENV !== 'test') {
       ctx.throw(401, "Cette route n'est pas disponible")
-      return
     }
 
     const { hrId } = ctx.params
@@ -193,9 +251,6 @@ export default class RouteHumanResources extends Route {
 
       if (onRemoveHR) {
         this.sendOk(ctx, 'Ok')
-        // await this.models.Logs.addLog(USER_REMOVE_HR, ctx.state.user.id, {
-        //   hrId,
-        // })
       } else {
         ctx.throw(401, "Cette personne n'est pas supprimable !")
       }
@@ -216,6 +271,7 @@ export default class RouteHumanResources extends Route {
 
     const hrId = await this.models.HRSituations.haveHRId(situationId, ctx.state.user.id)
     if (hrId) {
+      await this.assertCanEditAgent(ctx, hrId)
       if (await this.models.HRSituations.destroySituationId(situationId)) {
         const agent = await this.model.getHr(hrId)
         this.sendOk(ctx, agent)
@@ -235,7 +291,6 @@ export default class RouteHumanResources extends Route {
   async removeSituationTest(ctx) {
     if (process.env.NODE_ENV !== 'test') {
       ctx.throw(401, "Cette route n'est pas disponible")
-      return
     }
 
     const { situationId } = ctx.params
@@ -251,7 +306,7 @@ export default class RouteHumanResources extends Route {
 
   /**
    * Interface de la liste des fiches d'une juridiction
-   * @param {*} backupId
+   * @param {*} workspaceId
    * @param {*} date
    * @param {*} contentieuxIds
    * @param {*} categoriesIds
@@ -260,7 +315,7 @@ export default class RouteHumanResources extends Route {
    */
   @Route.Post({
     bodyType: Types.object().keys({
-      backupId: Types.number().required(),
+      workspaceId: Types.number().required(),
       date: Types.date().required(),
       contentieuxIds: Types.array(),
       subContentieuxIds: Types.array(),
@@ -270,45 +325,22 @@ export default class RouteHumanResources extends Route {
     accesses: [Access.canVewHR],
   })
   async filterList(ctx) {
-    let { backupId, date, endPeriodToCheck, categoriesIds, contentieuxIds, subContentieuxIds } = this.body(ctx)
+    let { workspaceId, date, endPeriodToCheck, categoriesIds, contentieuxIds, subContentieuxIds } = this.body(ctx)
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
+    const backupIds = await this.assertBackupAccess(ctx, workspaceId)
 
     date = today(date)
 
-    console.time('filter list 1')
-    let hr = await loadOrWarmHR(backupId, this.models, ctx.state.user.id)
-    console.timeEnd('filter list 1')
-
-    console.time('filter list 2')
+    let hr = await loadOrWarmHR(backupIds, this.models, ctx.state.user.id)
+    hr = hr.concat(await loadHrWithActivityOnBackups(backupIds, this.models, ctx.state.user.id, date, hr))
     const preformatedAllHumanResource = preformatHumanResources(hr, date)
-    console.timeEnd('filter list 2')
-
-    console.time('filter list 3')
     let list = await getHumanRessourceList(preformatedAllHumanResource, contentieuxIds, subContentieuxIds, categoriesIds, date, endPeriodToCheck)
-    console.timeEnd('filter list 3')
-
-    console.time('filter list 4')
     const allCategories = await this.models.HRCategories.getAll()
-    console.timeEnd('filter list 4')
-
-    if (categoriesIds && categoriesIds.length === 3 && (!contentieuxIds || contentieuxIds.length === 0)) {
-      // memorize first execution by user
-    }
 
     let listFiltered = [...list]
-
-    console.time('filter list 5')
     const categories = getCategoriesByUserAccess(allCategories, ctx.state.user)
-    console.timeEnd('filter list 5')
+    const originalReferentiel = await this.models.ContentieuxReferentiels.getReferentiels(backupIds, null, false, null, false, false)
 
-    console.time('filter list 6')
-    const originalReferentiel = await this.models.ContentieuxReferentiels.getReferentiels(backupId, false, null, false, false)
-    console.timeEnd('filter list 6')
-
-    console.time('filter list 7')
     const listFormated = categories
       .filter((c) => categoriesIds.indexOf(c.id) !== -1)
       .map((category) => {
@@ -344,7 +376,6 @@ export default class RouteHumanResources extends Route {
     // if filter by user access to categories
     const ids = categories.map((c) => c.id)
     hr = hr.filter((h) => (h.situations || []).length === 0 || (h.situations || []).some((s) => ids.indexOf((s.category || { id: -1 }).id) !== -1))
-    console.timeEnd('filter list 7')
 
     this.sendOk(ctx, {
       list: listFormated,
@@ -404,28 +435,14 @@ export default class RouteHumanResources extends Route {
   async lightFilterList(ctx) {
     let { backupId, date, contentieuxId } = this.body(ctx)
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
+    await this.assertBackupAccess(ctx, backupId)
 
     date = today(date)
 
     let hr = await loadOrWarmHR(backupId, this.models, ctx.state.user.id)
 
     const preformatedAllHumanResource = preformatHumanResources(hr, date)
-
-    // droits différentiés par catégorie
-    let categories = []
-    if (canHaveUserCategoryAccess(ctx.state.user, HAS_ACCESS_TO_MAGISTRAT)) {
-      categories.push(1)
-    }
-    if (canHaveUserCategoryAccess(ctx.state.user, HAS_ACCESS_TO_GREFFIER)) {
-      categories.push(2)
-    }
-    if (canHaveUserCategoryAccess(ctx.state.user, HAS_ACCESS_TO_CONTRACTUEL)) {
-      categories.push(3)
-    }
-
+    const categories = getCategoriesIdByUserAccess(ctx.state.user)
     let list = await getHumanRessourceList(preformatedAllHumanResource, [contentieuxId], undefined, categories, date)
 
     this.sendOk(ctx, list)
@@ -441,11 +458,8 @@ export default class RouteHumanResources extends Route {
   async readHr(ctx) {
     const { hrId } = ctx.params
 
-    if (await this.model.haveAccess(hrId, ctx.state.user.id)) {
-      this.sendOk(ctx, await this.model.getHrDetails(hrId))
-    } else {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
+    await this.assertHrAccess(ctx, hrId)
+    this.sendOk(ctx, await this.model.getHrDetails(hrId))
   }
 
   @Route.Post({
@@ -457,12 +471,8 @@ export default class RouteHumanResources extends Route {
   async logVentilationView(ctx) {
     const { backupId } = this.body(ctx)
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
-
-    await this.models.Logs.addLog(EXECUTE_VENTILATION, ctx.state.user.id, { backupId })
-    this.sendOk(ctx, 'Ok')
+    await this.assertBackupAccess(ctx, backupId)
+    await this.writeLog(ctx, EXECUTE_VENTILATION, { backupId })
   }
 
   @Route.Post({
@@ -473,13 +483,8 @@ export default class RouteHumanResources extends Route {
   })
   async logHumanResourceView(ctx) {
     const { hrId } = this.body(ctx)
-
-    if (!(await this.models.HumanResources.haveAccess(hrId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
-
-    await this.models.Logs.addLog(HUMAN_RESOURCE_PAGE_LOAD, ctx.state.user.id, { hrId })
-    this.sendOk(ctx, 'Ok')
+    await this.assertHrAccess(ctx, hrId)
+    await this.writeLog(ctx, HUMAN_RESOURCE_PAGE_LOAD, { hrId })
   }
 
   @Route.Post({
@@ -494,19 +499,8 @@ export default class RouteHumanResources extends Route {
   })
   async logSituationSave(ctx) {
     const { hrId, dateStart, categoryId, fonctionId, etp } = this.body(ctx)
-
-    if (!(await this.models.HumanResources.haveAccess(hrId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
-
-    await this.models.Logs.addLog(HUMAN_RESOURCE_NEW_SITUATION_SAVED, ctx.state.user.id, {
-      hrId,
-      dateStart,
-      categoryId,
-      fonctionId,
-      etp,
-    })
-    this.sendOk(ctx, 'Ok')
+    await this.assertHrAccess(ctx, hrId)
+    await this.writeLog(ctx, HUMAN_RESOURCE_NEW_SITUATION_SAVED, { hrId, dateStart, categoryId, fonctionId, etp })
   }
 
   @Route.Post({
@@ -522,20 +516,8 @@ export default class RouteHumanResources extends Route {
   })
   async logSituationUpdate(ctx) {
     const { hrId, situationId, dateStart, categoryId, fonctionId, etp } = this.body(ctx)
-
-    if (!(await this.models.HumanResources.haveAccess(hrId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
-
-    await this.models.Logs.addLog(HUMAN_RESOURCE_SITUATION_UPDATED, ctx.state.user.id, {
-      hrId,
-      situationId,
-      dateStart,
-      categoryId,
-      fonctionId,
-      etp,
-    })
-    this.sendOk(ctx, 'Ok')
+    await this.assertHrAccess(ctx, hrId)
+    await this.writeLog(ctx, HUMAN_RESOURCE_SITUATION_UPDATED, { hrId, situationId, dateStart, categoryId, fonctionId, etp })
   }
 
   @Route.Post({
@@ -548,12 +530,8 @@ export default class RouteHumanResources extends Route {
   async logVentilationDateChange(ctx) {
     const { backupId, date } = this.body(ctx)
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
-
-    await this.models.Logs.addLog(VENTILATION_DATE_CHANGE, ctx.state.user.id, { backupId, date })
-    this.sendOk(ctx, 'Ok')
+    await this.assertBackupAccess(ctx, backupId)
+    await this.writeLog(ctx, VENTILATION_DATE_CHANGE, { backupId, date })
   }
 
   @Route.Post({
@@ -567,12 +545,8 @@ export default class RouteHumanResources extends Route {
   async logVentilationCategoryChange(ctx) {
     const { backupId, categoryId, selected } = this.body(ctx)
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
-
-    await this.models.Logs.addLog(VENTILATION_CATEGORY_CHANGE, ctx.state.user.id, { backupId, categoryId, selected })
-    this.sendOk(ctx, 'Ok')
+    await this.assertBackupAccess(ctx, backupId)
+    await this.writeLog(ctx, VENTILATION_CATEGORY_CHANGE, { backupId, categoryId, selected })
   }
 
   @Route.Post({
@@ -591,12 +565,8 @@ export default class RouteHumanResources extends Route {
   async logVentilationOptionsChange(ctx) {
     const { backupId, ...changes } = this.body(ctx)
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
-
-    await this.models.Logs.addLog(VENTILATION_CATEGORY_CHANGE, ctx.state.user.id, { backupId, ...changes })
-    this.sendOk(ctx, 'Ok')
+    await this.assertBackupAccess(ctx, backupId)
+    await this.writeLog(ctx, VENTILATION_CATEGORY_CHANGE, { backupId, ...changes })
   }
 
   /**
@@ -612,10 +582,7 @@ export default class RouteHumanResources extends Route {
   async copyAgent(ctx) {
     const { agentId, situationId } = this.body(ctx)
 
-    if (await this.model.haveAccess(agentId, ctx.state.user.id)) {
-      this.sendOk(ctx, await this.model.copyAgent(agentId, situationId))
-    } else {
-      ctx.throw(403, "Vous n'avez pas accès")
-    }
+    await this.assertHrAccess(ctx, agentId)
+    this.sendOk(ctx, await this.model.copyAgent(agentId, situationId))
   }
 }

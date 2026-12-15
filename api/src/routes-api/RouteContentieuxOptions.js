@@ -27,7 +27,6 @@ export default class RouteContentieuxOptions extends Route {
   @Route.Post({
     bodyType: Types.object().keys({
       backupId: Types.number(),
-      juridictionId: Types.number().required(),
     }),
     accesses: [Access.isLogin],
   })
@@ -35,18 +34,21 @@ export default class RouteContentieuxOptions extends Route {
     if (!(await this.models.Users.canViewCompleteReferentiel(ctx.state.user.id))) {
       this.sendOk(ctx, {
         backups: [],
-        backupId: null,
       })
     }
 
-    let { juridictionId, backupId } = this.body(ctx)
+    let { backupId } = this.body(ctx)
+    const backupIds = await this.model.models.HRBackups.haveAccess(backupId, ctx.state.user.id)
+    if (backupIds.length === 0) {
+      this.sendOk(ctx, {
+        backups: [],
+      })
+    }
 
-    const backups = await this.model.models.OptionsBackups.getBackup(ctx.state.user.id, juridictionId)
-    backupId = backups.find((b) => b.id === backupId) ? backupId : backups.length ? backups[backups.length - 1].id : null
+    const backups = await this.model.models.OptionsBackups.getBackup(backupIds)
 
     this.sendOk(ctx, {
       backups,
-      backupId,
     })
   }
 
@@ -60,7 +62,7 @@ export default class RouteContentieuxOptions extends Route {
   async removeBackup(ctx) {
     const { backupId } = ctx.params
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
+    if ((await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id)).length === 0) {
       ctx.throw(403, "Vous n'avez pas accès")
     }
 
@@ -117,7 +119,7 @@ export default class RouteContentieuxOptions extends Route {
     const { backupId, list, backupName, juridictionId, backupStatus, type } = this.body(ctx)
     if (
       (backupId && (await this.models.OptionsBackups.haveAccess(backupId, juridictionId, ctx.state.user.id))) ||
-      (!backupId && (await this.models.HRBackups.haveAccess(juridictionId, ctx.state.user.id)))
+      (!backupId && (await this.models.HRBackups.haveAccess(juridictionId, ctx.state.user.id)).length > 0)
     ) {
       const newId = await this.model.models.OptionsBackups.saveBackup(ctx.state.user.id, list, backupId, backupName, juridictionId, backupStatus, type)
 

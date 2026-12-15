@@ -1,3 +1,4 @@
+@use 'sass:color';
 @use '../../styles/utils.scss' as utils;
 
 :host {
@@ -11,6 +12,84 @@
     .progress-bar {
       p {
         color: utils.$colors-grayRow;
+      }
+    }
+  }
+}
+
+.sites-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 0 4px;
+
+  .site-item {
+    height: auto;
+    line-height: 1.2;
+    border-radius: 999px;
+    border: none;
+    background: utils.$colors-cbluemiddle;
+    color: utils.$colors-cbluedark;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    padding: 6px 12px;
+    cursor: pointer;
+    border-radius: 8px;
+  }
+
+  &:not(.select-on-hover) {
+    .site-item.active {
+      background: utils.$colors-primary;
+      color: utils.$colors-white;
+      cursor: default;
+    }
+
+    &:not(.is-locked) .site-item:not(.active):hover {
+      background: color.mix(utils.$colors-primary, utils.$colors-cbluemiddle, 12%);
+    }
+  }
+
+  &.select-on-hover:has(.site-item:hover) {
+    .site-item:hover {
+      background: utils.$colors-primary;
+      color: utils.$colors-white;
+    }
+
+    .site-item:not(:hover) {
+      background: rgba(utils.$colors-cblue, 0.55);
+      color: utils.$colors-white;
+    }
+  }
+
+  &.is-locked {
+    .site-item {
+      cursor: default;
+    }
+
+    .site-item.is-locked-target {
+      background: utils.$colors-primary;
+      color: utils.$colors-white;
+    }
+
+    .site-item:not(.is-locked-target) {
+      background: rgba(utils.$colors-cblue, 0.55);
+      color: utils.$colors-white;
+    }
+
+    &:has(.site-item:hover) {
+      .site-item:hover,
+      .site-item:not(:hover) {
+        background: rgba(utils.$colors-cblue, 0.55);
+        color: utils.$colors-white;
+      }
+
+      .site-item.is-locked-target,
+      .site-item.is-locked-target:hover {
+        background: utils.$colors-primary;
+        color: utils.$colors-white;
       }
     }
   }
@@ -32,6 +111,11 @@
     align-self: stretch;
     display: flex;
     flex-direction: column;
+    transition: opacity 0.15s ease;
+
+    &.is-off {
+      opacity: 0.28;
+    }
 
     &:last-child div.text {
       border-right: none;
@@ -88,6 +172,11 @@
   .sub-item {
     justify-content: center;
     display: flex;
+    transition: opacity 0.15s ease;
+
+    &.is-off {
+      opacity: 0.28;
+    }
   }
 
   >div {
@@ -126,7 +215,9 @@
   }
 
   p {
-    width: 271px;
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
     font-size: 12px;
     color: utils.$colors-cgray;
   }

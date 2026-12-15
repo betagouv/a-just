@@ -1,3 +1,8 @@
+@use '../../../../styles/utils.scss' as utils;
+@use '../../../../styles/animations.scss' as animations;
+@use '../../../../styles/shadows.scss' as shadows;
+
+
 :host {
     display: flex;
     margin-top: 1px;
@@ -10,15 +15,15 @@
         box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
         height: 0;
         width: 0;
-        border-bottom: 4px solid white;
+        border-bottom: 4px solid utils.$colors-white;
         border-right: 4px solid transparent;
         border-left: 4px solid transparent;
         position: absolute;
         bottom: -4px;
         left: 195px;
         transform: rotate(180deg) !important;
-        -webkit-transition: all .1s ease;
-        transition: all 1s ease;
+        -webkit-transition: all animations.$duration-fast animations.$ease-secondary;
+        transition: all animations.$duration-second animations.$ease-secondary;
         pointer-events: none;
         -webkit-transform: translate(-50%, 0);
         transform: translate(-50%, 0);
@@ -33,11 +38,11 @@
         opacity: 0;
         width: 381px;
         position: absolute;
-        background: white;
+        background: utils.$colors-white;
         padding: 16px;
         border-radius: 3px;
-        -webkit-transition: all .1s ease;
-        transition: all 1s ease;
+        -webkit-transition: all animations.$duration-fast animations.$ease-secondary;
+        transition: all animations.$duration-second animations.$ease-secondary;
         pointer-events: none;
         -webkit-transform: translate(-50%, 0);
         transform: translate(-50%, 0);
@@ -230,14 +235,14 @@
         .title {
             height: 73px;
             padding: 24px 24px;
-            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+            box-shadow: shadows.$box-shadow-default;
             background-color: #fff;
             position: relative;
 
             p {
                 font-size: 16px;
                 font-weight: bold;
-                color: #3a3a3a;
+                color: utils.$colors-cblack;
             }
 
             label {
@@ -252,7 +257,7 @@
             flex: 1;
             z-index: 1;
             background-color: #fff;
-            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+            box-shadow: shadows.$box-shadow-default;
             position: relative;
             align-items: center;
             display: flex;
@@ -274,7 +279,7 @@
         flex: 1;
         padding: 24px;
         background-color: #f5f5fe;
-        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+        box-shadow: shadows.$box-shadow-default;
         align-items: center;
 
         .space {

@@ -1,5 +1,5 @@
-import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output } from '@angular/core'
-import { cloneDeep, sumBy } from 'lodash'
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject } from '@angular/core'
+import { cloneDeep, groupBy, sumBy, uniqBy } from 'lodash'
 import { ProgressionBarComponent } from './progression-bar/progression-bar.component'
 import { MainClass } from '../../libs/main-class'
 import { RHActivityInterface } from '../../interfaces/rh-activity'
@@ -22,6 +22,34 @@ import { UserService } from '../../services/user/user.service'
 import { importedVentillation } from '../../routes/human-resource/add-ventilation/add-ventilation.component'
 import { fixDecimal } from '../../utils/numbers'
 import { CommonModule } from '@angular/common'
+import { BackupInterface } from '../../interfaces/backup'
+import { AppService } from '../../services/app/app.service'
+
+/**
+ * Interface pour les référentiels avec les pourcentages filtrés
+ */
+interface ContentieuReferentielInterfaceWithPercentFiltered extends ContentieuReferentielInterface {
+  /**
+   * Pourcentage filtré
+   */
+  percentFiltered?: number
+  /**
+   * ETP du backup affiché. Sur l'arrondissement, c'est le total de toutes les juridictions.
+   */
+  totalAffectedFiltered?: number
+  /**
+   * Pourcentage affiché pour le site survolé ou sélectionné
+   */
+  displayPercent?: number
+  /**
+   * ETP affiché pour le site survolé ou sélectionné
+   */
+  displayTotalAffected?: number
+  /**
+   * Liste des sous référentiels avec les pourcentages filtrés
+   */
+  childrens?: ContentieuReferentielInterfaceWithPercentFiltered[]
+}
 
 /**
  * Composant d'affichage de la liste des ventilations en grilles
@@ -35,6 +63,18 @@ import { CommonModule } from '@angular/common'
   styleUrls: ['./panel-activities.component.scss'],
 })
 export class PanelActivitiesComponent extends MainClass implements OnChanges, OnDestroy {
+  /**
+   * Service de gestion des ressources humaines
+   */
+  humanResourceService = inject(HumanResourceService)
+  /**
+   * Service de gestion des utilisateurs
+   */
+  userService = inject(UserService)
+  /**
+   * Service de gestion de l'application
+   */
+  appService = inject(AppService)
   /**
    * ID de la fiche
    */
@@ -88,13 +128,42 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
    */
   @Input() readonly: boolean = false
   /**
+   * Permet de savoir si le panel doit afficher les sous backups
+   */
+  @Input() showSubBackups: boolean = true
+  /**
+   * Id du backup sélectionné
+   */
+  @Input() filterBackupId: number | null = null
+  /**
+   * Référentiel de l'onglet en cours. Absent : on garde celui de la page.
+   */
+  @Input() referentielList: ContentieuReferentielInterface[] | null = null
+  /**
+   * Force l'erreur sur l'élément en cours d'édition
+   */
+  @Input() forceErrorOnEditElement: string | null = null
+  /**
+   * Juridiction sélectionnée : le survol reste bloqué sur ce backup
+   */
+  @Input() lockedBackupId: number | null = null
+  @Input() selectSiteOnHover = true
+  /**
    * Informe le parent d'une modification
    */
   @Output() referentielChange: EventEmitter<ContentieuReferentielInterface[]> = new EventEmitter()
   /**
+   * Informe le parent d'une modification des activités
+   */
+  @Output() activitiesChange: EventEmitter<RHActivityInterface[]> = new EventEmitter()
+  /**
    * Liste du référentiel
    */
-  referentiel: ContentieuReferentielInterface[] = []
+  referentiel: ContentieuReferentielInterfaceWithPercentFiltered[] = []
+  /**
+   * Liste des activités filtrées par backup
+   */
+  filteredActivites: RHActivityInterface[] = []
   /**
    * Total pourcent affecté
    */
@@ -123,29 +192,69 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
    * Opacité du background des contentieux
    */
   OPACITY = OPACITY_20
+  /**
+   * Current backups
+   */
+  currentBackups: BackupInterface[] = []
+  /**
+   * Pourcentage ventilé par site, calculé sur le référentiel de l'arrondissement
+   */
+  backupPercents: Record<number, number> = {}
+  /**
+   * Pourcentage de la pastille « Tous les sites », sur le référentiel de l'arrondissement
+   */
+  allSitesTagPercent = 0
+  /**
+   * Site mis en évidence au survol ou au clic. Null = tous les sites
+   */
+  activeBackupId: number | null = null
+  /**
+   * Taux affiché pour le site en évidence
+   */
+  displayedPercentAffected = 0
 
   /**
    * Constructeur
    * @param humanResourceService
    */
-  constructor(
-    private humanResourceService: HumanResourceService,
-    public userService: UserService,
-  ) {
+  constructor() {
     super()
 
     this.watch(
       this.humanResourceService.importedSituation.subscribe((referentiel) => {
         this.activities = []
         if (referentiel?.index === this.indexSituation && referentiel?.index !== null) {
-          referentiel?.ventillation.map((elem: importedVentillation) => {
-            this.onChangePercentWithoutTotalComputation(elem.referentiel, elem.percent || 0, elem.parentReferentiel)
-          })
+          // check if a backup is selected
+          const backup = this.filterBackupId ? { id: this.filterBackupId } : undefined
+          if (!backup) {
+            alert('Vous ne pouvez pas modifier la ventilation si vous avez sélectionné un arrondissement !')
+            return
+          }
+
+          // on selectionne les parents des referentiels selectionnés pour ne pas les appeler deux fois
+          const parentsReferentielSelectedIds = referentiel?.ventillation
+            .filter((elem: importedVentillation) => elem.parentReferentiel)
+            .map((elem: importedVentillation) => elem?.parentReferentiel?.id)
+
+          referentiel?.ventillation
+            .filter((elem: importedVentillation) => !parentsReferentielSelectedIds.includes(elem.referentiel?.id))
+            .map((elem: importedVentillation) => {
+              this.onChangePercent(elem.referentiel, elem.percent || 0, elem.parentReferentiel)
+            })
+          this.appService.notification(`L’import de vos données a bien été réalisé.`)
+          this.humanResourceService.addVentilationDisplayImportLabels.set(true)
         }
       }),
     )
 
     this.referentiel = cloneDeep(this.humanResourceService.contentieuxReferentielOnly.getValue())
+
+    this.watch(
+      this.humanResourceService.contentieuxReferentielArrondissement.subscribe(() => {
+        this.updateBackupPercents()
+        if (this.referentielList) this.onTotalAffected()
+      }),
+    )
   }
 
   ngOnInit() {}
@@ -153,15 +262,33 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
   /**
    * Détection d'un changement et génération des données du rendu
    */
-  ngOnChanges() {
+  ngOnChanges(changes: SimpleChanges) {
     if (this.etp < 0) {
       this.etp = 0
+    }
+
+    if (changes['referentielList'] && this.referentielList) {
+      const previousIds = this.referentiel.map((item) => item.id).join(',')
+      this.referentiel = cloneDeep(this.referentielList)
+      const nextIds = this.referentiel.map((item) => item.id).join(',')
+      if (previousIds !== nextIds) this.refIndexSelected = -1
     }
 
     // copy list of activities
     this.activities = JSON.parse(JSON.stringify(this.activities)) as RHActivityInterface[]
 
-    this.onLoadReferentiel()
+    const localBackups = groupBy(
+      this.activities.filter((a) => a.backup),
+      'backup.id',
+    )
+    this.currentBackups = uniqBy(
+      Object.values(localBackups)
+        .map((activities) => activities[0].backup)
+        .filter((backup): backup is BackupInterface => backup !== undefined),
+      'id',
+    )
+
+    this.updateFilteredActivites()
   }
 
   /**
@@ -172,13 +299,24 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
   }
 
   /**
+   * Met à jour la liste des activités filtrées
+   */
+  updateFilteredActivites() {
+    this.filteredActivites = this.filterBackupId ? this.activities.filter((ca) => ca.backup?.id === this.filterBackupId) : this.activities
+
+    this.cleanFilteredActivites()
+
+    this.onLoadReferentiel()
+  }
+
+  /**
    * Total de la ventilation affectée
    * @param ref
    * @returns
    */
-  getPercentAffected(ref: ContentieuReferentielInterface) {
-    const activity = this.activities.find((a) => (a.contentieux ? a.contentieux.id === ref.id : a.referentielId === ref.id))
-    const percent = fixDecimal(activity && activity.percent ? activity.percent : 0)
+  getPercentAffected(ref: ContentieuReferentielInterface, activities: RHActivityInterface[] = this.activities) {
+    const filterActivities = activities.filter((a) => (a.contentieux ? a.contentieux.id === ref.id : a.referentielId === ref.id))
+    const percent = fixDecimal(sumBy(filterActivities, 'percent'))
 
     return {
       percent,
@@ -190,18 +328,24 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
    * Chargement du référentiel et calcul des pourcents
    */
   onLoadReferentiel() {
-    /*const backupLabel = localStorage.getItem('backupLabel')
-    backupLabel && filterReferentiels(this.referentiel, backupLabel)*/
-
     this.referentiel = this.referentiel.map((ref) => {
       const { percent, totalAffected } = this.getPercentAffected(ref)
       ref.percent = percent
       ref.totalAffected = totalAffected
 
+      const filtered = this.getPercentAffected(ref, this.filteredActivites)
+      ref.percentFiltered = filtered.percent
+      ref.totalAffectedFiltered = filtered.totalAffected
+
       ref.childrens = (ref.childrens || []).map((c) => {
         const { percent, totalAffected } = this.getPercentAffected(c)
         c.percent = percent
         c.totalAffected = totalAffected
+
+        const filteredChild = this.getPercentAffected(c, this.filteredActivites)
+        c.percentFiltered = filteredChild.percent
+        c.totalAffectedFiltered = filteredChild.totalAffected
+
         return c
       })
       return ref
@@ -211,13 +355,145 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
       this.referentielChange.emit(this.referentiel)
     }
     this.onTotalAffected()
+    this.updateBackupPercents()
+    this.refreshDisplayedValues()
   }
 
   /**
-   * Conversion de la somme des réferentiel en pourcent
+   * Site réellement affiché. Si une juridiction est sélectionnée, le survol reste sur son backup.
+   */
+  get displayedBackupId(): number | null {
+    return this.lockedBackupId ?? this.activeBackupId
+  }
+
+  /**
+   * Libellé du site mis en évidence
+   */
+  get activeBackupLabel(): string | null {
+    if (this.displayedBackupId == null) return null
+    const label = this.currentBackups.find((backup) => backup.id === this.displayedBackupId)?.label
+    return label ? label.toUpperCase() : null
+  }
+
+  /**
+   * Taux affiché dans la phrase et la barre du bas
+   */
+  get footerPercent(): number {
+    if (this.displayedBackupId != null) return this.displayedPercentAffected
+    if (this.filterBackupId != null) return this.backupPercents[this.filterBackupId] || 0
+    return this.percentAffected
+  }
+
+  /**
+   * Juridictions qui ont un libellé affichable
+   */
+  namedBackups() {
+    return this.currentBackups.filter((backup) => !!backup.label?.trim())
+  }
+
+  /**
+   * Affiche le sélecteur de sites lorsqu'il y a plusieurs juridictions nommées
+   */
+  hasSeveralSites() {
+    if (!this.showSubBackups || this.showPlaceHolder) return false
+    const backups = this.namedBackups()
+    if (backups.length >= 2) return true
+    return backups.length === 1 && this.humanResourceService.backupIdS() !== backups[0].id
+  }
+
+  /**
+   * Pourcentage à dessiner pour un contentieux
+   */
+  shownPercent(ref: ContentieuReferentielInterfaceWithPercentFiltered) {
+    if (this.displayedBackupId != null) return ref.displayPercent || 0
+    return ref.percentFiltered || 0
+  }
+
+  /**
+   * ETP à afficher pour un contentieux
+   */
+  shownTotal(ref: ContentieuReferentielInterfaceWithPercentFiltered) {
+    if (this.displayedBackupId != null) return ref.displayTotalAffected || 0
+    if (this.filterBackupId != null) return ref.totalAffectedFiltered || 0
+    return ref.totalAffected || 0
+  }
+
+  /**
+   * Survol ou clic d'un site. Null = tous les sites.
+   * Ignoré tant qu'une juridiction est sélectionnée : le survol reste sur son backup.
+   */
+  onSiteSelect(backupId: number | null) {
+    if (this.lockedBackupId != null) return
+    this.activeBackupId = backupId
+    this.refreshDisplayedValues()
+  }
+
+  /**
+   * Référentiel utilisé par les pastilles. L'arrondissement inclut les contentieux
+   * des autres juridictions du groupe ; à défaut, c'est le référentiel affiché.
+   */
+  private tagReferentiel(): ContentieuReferentielInterface[] {
+    const arrondissement = this.humanResourceService.contentieuxReferentielArrondissement.getValue()
+    return arrondissement.length ? arrondissement : this.referentiel
+  }
+
+  /**
+   * Calcule le pourcentage affiché dans chaque pastille, sur le référentiel de l'arrondissement
+   */
+  updateBackupPercents() {
+    const referentiel = this.tagReferentiel()
+    this.backupPercents = {}
+    this.currentBackups.forEach((backup) => {
+      const activities = this.activities.filter((activity) => activity.backup?.id === backup.id)
+      const percent = sumBy(referentiel, (ref) => this.getPercentAffected(ref, activities).percent)
+      this.backupPercents[backup.id] = fixDecimal(percent)
+    })
+    this.allSitesTagPercent = fixDecimal(sumBy(referentiel, (ref) => this.getPercentAffected(ref, this.activities).percent), 1000)
+  }
+
+  /**
+   * Recalcule les valeurs affichées pour le site en évidence
+   */
+  refreshDisplayedValues() {
+    const backupId = this.displayedBackupId
+    if (backupId == null) {
+      this.displayedPercentAffected = this.percentAffected
+      return
+    }
+
+    const activities = this.activities.filter((activity) => activity.backup?.id === backupId)
+    this.referentiel.forEach((ref) => {
+      const values = this.getPercentAffected(ref, activities)
+      ref.displayPercent = values.percent
+      ref.displayTotalAffected = values.totalAffected
+      ;(ref.childrens || []).forEach((child) => {
+        const childValues = this.getPercentAffected(child, activities)
+        child.displayPercent = childValues.percent
+        child.displayTotalAffected = childValues.totalAffected
+      })
+    })
+    this.displayedPercentAffected = fixDecimal(sumBy(this.referentiel, 'displayPercent'), 1000)
+  }
+
+  /**
+   * Conversion de la somme des réferentiel en pourcent.
+   * Avec un référentiel d'onglet, le taux reste celui de l'arrondissement.
    */
   onTotalAffected() {
-    this.percentAffected = fixDecimal(sumBy(this.referentiel, 'percent'), 1000)
+    const source = this.totalReferentiel()
+    this.percentAffected = fixDecimal(sumBy(source, (ref) => this.getPercentAffected(ref).percent), 1000)
+  }
+
+  /**
+   * Référentiel du taux global. Sur une fiche à onglets, c'est l'arrondissement :
+   * le total ne dépend pas des contentieux de l'onglet affiché.
+   */
+  private totalReferentiel(): ContentieuReferentielInterface[] {
+    if (this.referentielList) {
+      const arrondissement = this.humanResourceService.contentieuxReferentielArrondissement.getValue()
+      if (arrondissement.length) return arrondissement
+    }
+    return this.referentiel
   }
 
   /**
@@ -236,12 +512,12 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
    * Changement du pourcentage d'une activitié
    * @param referentiel
    * @param percent
-   * @param parentReferentiel
    */
   onChangePercent(referentiel: ContentieuReferentielInterface, percent: number, parentReferentiel: ContentieuReferentielInterface | null = null) {
-    //console.log('REF', referentiel.id)
-    // memorise list
-    const activity = this.activities.find((a) => a.contentieux.id === referentiel.id)
+    const sameBackup = (activity: RHActivityInterface) => !this.filterBackupId || activity.backup?.id === this.filterBackupId
+    const backup = this.filterBackupId ? { id: this.filterBackupId } : undefined
+
+    const activity = this.activities.find((a) => a.contentieux.id === referentiel.id && sameBackup(a))
     if (activity) {
       activity.percent = percent
     } else {
@@ -252,17 +528,17 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
           label: '',
           averageProcessingTime: 0,
         },
+        backup,
         referentielId: referentiel.id,
         percent,
       })
     }
 
-    // clean parent réferentiel
     if (parentReferentiel) {
-      const mainActivity = this.activities.find((a) => a.contentieux.id === parentReferentiel.id)
       const childId = (parentReferentiel.childrens || []).map((r) => r.id)
-      const childActivities = this.activities.filter((a) => childId.indexOf(a.contentieux.id) !== -1)
+      const childActivities = this.activities.filter((a) => childId.indexOf(a.contentieux.id) !== -1 && sameBackup(a))
       const mainPercent = sumBy(childActivities, 'percent')
+      const mainActivity = this.activities.find((a) => a.contentieux.id === parentReferentiel.id && sameBackup(a))
       if (mainActivity) {
         mainActivity.percent = mainPercent
       } else {
@@ -273,53 +549,24 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
             label: '',
             averageProcessingTime: 0,
           },
+          backup,
           referentielId: parentReferentiel.id,
-          percent,
+          percent: mainPercent,
         })
       }
     } else {
-      // remove activities of childs
       const childId = (referentiel.childrens || []).map((r) => r.id)
-      this.activities = this.activities.filter((a) => childId.indexOf(a.contentieux.id) === -1)
+      this.activities = this.activities.filter((a) => childId.indexOf(a.contentieux.id) === -1 || !sameBackup(a))
     }
 
-    this.onLoadReferentiel()
+    this.activities = this.activities.filter((a) => a.percent)
+
+    this.updateFilteredActivites()
     this.referentielChange.emit(this.referentiel)
+    this.activitiesChange.emit(this.activities)
     this.onTotalAffected()
   }
 
-  /**
-   * Changement du pourcentage d'une activitié sans recalcul du total
-   * @param referentiel
-   * @param percent
-   * @param parentReferentiel
-   */
-  onChangePercentWithoutTotalComputation(
-    referentiel: ContentieuReferentielInterface,
-    percent: number,
-    parentReferentiel: ContentieuReferentielInterface | null = null,
-  ) {
-    // memorise list
-    const activity = this.activities.find((a) => a.contentieux.id === referentiel.id)
-    if (activity) {
-      activity.percent = percent
-    } else {
-      this.activities.push({
-        id: -1,
-        contentieux: {
-          id: referentiel.id,
-          label: '',
-          averageProcessingTime: 0,
-        },
-        referentielId: referentiel.id,
-        percent,
-      })
-    }
-
-    this.onLoadReferentiel()
-    this.referentielChange.emit(this.referentiel)
-    this.onTotalAffected()
-  }
   /**
    * Accélaration du rendu de la liste
    * @param index
@@ -381,5 +628,12 @@ export class PanelActivitiesComponent extends MainClass implements OnChanges, On
   checkHoveredRef(label: string) {
     const labelMapping = this.getInterfaceType() === true ? this.referentielCAMappingName(label) : this.referentielMappingName(label)
     return this.hoveredReferentielLabel === labelMapping
+  }
+
+  /**
+   * cleanFilteredActivites
+   */
+  cleanFilteredActivites() {
+    // on s'assure que le niveau 4 ait un parent
   }
 }

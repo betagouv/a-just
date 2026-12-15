@@ -20,22 +20,91 @@
         @if (hrBackups.length) {
         <div class="juridiction" [matMenuTriggerFor]="menu">
             <div class="juridiction-title">
-                <h6 [title]="hrBackup && hrBackup.label">{{ hrBackup && hrBackup.isAdminLocal ? '★ ' : '' }}{{ hrBackup
-                    && hrBackup.label }}</h6>
+                @if (humanResourceService.workspaceSelected()) {
+                <h6 [title]="humanResourceService.workspaceSelected()?.label">
+                    @if (humanResourceService.isArrondissement()) {
+                    <span class="arrondissement-label">Arrondissement</span>
+                    }
+                    <span data-cy="backup-name">{{ humanResourceService.workspaceSelected()?.isAdminLocal ? '★ ' : ''
+                        }}{{
+                        humanResourceService.workspaceSelected()?.label }}</span>
+                </h6>
+                }
                 @if (hrBackups && hrBackups.length > 1) {
                 <mat-icon>expand_more</mat-icon>
                 }
-                <mat-menu #menu="matMenu">
-                    @for (bu of hrBackups; track bu.id) {
-                    <button mat-menu-item (click)="onChangeHRBackup(bu.id)" [title]="bu.id">
-                        {{ bu.isAdminLocal ? '★ ' : '' }}{{ bu.label }}
-                    </button> }
-                </mat-menu>
             </div>
+            <mat-menu #menu="matMenu" class="juridiction-menu juridiction-menu-root" [overlapTrigger]="true">
+                @if(humanResourceService.juridictionGroups().length > 1) {
+                @for (group of humanResourceService.juridictionGroups(); track group.id) {
+                @if(group.backups && group.backups.length > 1) {
+                <button mat-menu-item class="juridiction-item"
+                    [class.current]="-1 * (group.id ?? 0) === hrBackupId || ((group.backups || []).some(bu => bu.id === hrBackupId))"
+                    [matMenuTriggerFor]="groupMenu" #groupTrigger="matMenuTrigger" [title]="arrondissementLabel(group)">
+                    <span class="item-label">{{ arrondissementLabel(group) }}</span>
+                    <!-- <span class="item-description">Toutes les juridictions du ressort</span> -->
+                    <mat-icon [class.open]="groupTrigger.menuOpen">expand_more</mat-icon>
+                </button>
+                <mat-menu #groupMenu="matMenu" class="juridiction-menu">
+                    @if(group.fullAccess) {
+                    <button mat-menu-item class="juridiction-item" [class.current]="-1 * (group.id ?? 0) === hrBackupId"
+                        (click)="onChangeHRBackup(-1 * (group.id ?? 0))" [title]="group.label">
+                        <span class="item-label">{{ group.isAdminLocal ? '★ ' : '' }}{{ arrondissementLabel(group)
+                            }}</span>
+                    </button>
+                    }
+                    @for (bu of group.backups; track bu.id) {
+                    <button mat-menu-item class="juridiction-item" [class.current]="bu.id === hrBackupId"
+                        (click)="onChangeHRBackup(bu.id)" [title]="bu.label">
+                        <span class="item-label">{{ bu.isAdminLocal ? '★ ' : '' }}{{ bu.label }}</span>
+                    </button>
+                    }
+                </mat-menu>
+                }
+                @else if(group.backups && group.backups.length === 1) {
+                <button mat-menu-item class="juridiction-item" [class.current]="group.backups[0].id === hrBackupId"
+                    (click)="onChangeHRBackup(group.backups[0].id)" [title]="group.backups[0].label">
+                    <span class="item-label">{{ group.backups[0].isAdminLocal ? '★ ' : '' }}{{ group.backups[0].label
+                        }}</span>
+                </button>
+                }
+                }
+                @for (bu of humanResourceService.backupsWithoutGroup(); track bu.id) {
+                <button mat-menu-item class="juridiction-item" [class.current]="bu.id === hrBackupId"
+                    (click)="onChangeHRBackup(bu.id)" [title]="bu.label">
+                    <span class="item-label">{{ bu.isAdminLocal ? '★ ' : '' }}{{ bu.label }}</span>
+                </button>
+                }
+
+                } @else if(humanResourceService.juridictionGroups().length === 1) {
+                @for (group of humanResourceService.juridictionGroups(); track group.id) {
+                @if(group.fullAccess) {
+                <button mat-menu-item class="juridiction-item" [class.current]="-1 * (group.id ?? 0) === hrBackupId"
+                    (click)="onChangeHRBackup(-1 * (group.id ?? 0))" [title]="group.label">
+                    <span class="item-label">{{ group.isAdminLocal ? '★ ' : '' }}{{
+                        arrondissementLabel(group)
+                        }}</span>
+                </button>
+                }
+                @for (bu of group.backups; track bu.id) {
+                <button mat-menu-item class="juridiction-item" [class.current]="bu.id === hrBackupId"
+                    (click)="onChangeHRBackup(bu.id)" [title]="bu.label">
+                    <span class="item-label">{{ bu.isAdminLocal ? '★ ' : '' }}{{ bu.label }}</span>
+                </button>
+                }
+                @for (bu of humanResourceService.backupsWithoutGroup(); track bu.id) {
+                <button mat-menu-item class="juridiction-item" [class.current]="bu.id === hrBackupId"
+                    (click)="onChangeHRBackup(bu.id)" [title]="bu.label">
+                    <span class="item-label">{{ bu.isAdminLocal ? '★ ' : '' }}{{ bu.label }}</span>
+                </button>
+                }
+                }
+                }
+            </mat-menu>
         </div>
         }
         <div class="menu-scrollable">
-            @for (item of menu; track item.path) {
+            @for (item of menu(); track item.path) {
             <div class="menu-item top" [class.selected]="isSelected(item)" [routerLink]="['/' + item.path]"
                 (click)="onSelect('/' + item.path)">
                 <a>
@@ -43,43 +112,49 @@
                 </a>
             </div>
             }
-            <div class="menu-item top">
-                <div class="menu-item tools" (click)="openTools = !openTools">
+            <div class="menu-item top" (click)="openTools = !openTools">
+                <div class="menu-item tools">
                     <a>Outils</a>
-                    <mat-icon class="arrow-list">{{ openTools ? 'expand_less' : 'expand_more' }}</mat-icon>
+                    <mat-icon class="arrow-list" [class.open]="openTools">expand_more</mat-icon>
                 </div>
             </div>
 
-            @if (openTools) {
-            <div class="sub-tools">
-                <p (click)="downloadAsset('guide-utilisateur')">
-                    Le guide utilisateur
-                    <i class="ri-external-link-line"
-                        (click)="$event.stopPropagation(); downloadAsset('guide-utilisateur', true)"></i>
-                </p>
-                <p (click)="downloadAsset('nomenclature')">
-                    La nomenclature
-                    <i class="ri-external-link-line"
-                        (click)="$event.stopPropagation(); downloadAsset('nomenclature', true)"></i>
-                </p>
-                <p (click)="downloadAsset('data-book')">
-                    Le data-book
-                    <i class="ri-external-link-line"
-                        (click)="$event.stopPropagation(); downloadAsset('data-book', true)"></i>
-                </p>
-                <p (click)="downloadAsset('calculatrice')">
-                    La calculatrice
-                    <i class="ri-download-line"></i>
-                </p>
-                @if ((userService.canViewVentilation() || userService.canViewActivities()) &&
-                referentielService.referentielIsComplete()) {
-                <a [routerLink]="['/' + 'dashboard']" (click)="onSelect('/' + '')">Les extracteurs</a> }
-                <p (click)="downloadAsset('fiche-agent', true)">
-                    Modèle de feuille de temps
-                    <i class="ri-download-line"></i>
-                </p>
-                @if (referentielService.referentielIsComplete()) {
-                <a [routerLink]="['/' + 'temps-moyens']">Référentiels de temps moyens</a> }
+            @if(openTools) {
+            <div class="sub-tools" [class.open]="openTools">
+                <div class="sub-tools-inner">
+                    <p (click)="downloadAsset('guide-utilisateur')">
+                        Le guide utilisateur
+                        <i class="ri-external-link-line"
+                            (click)="$event.stopPropagation(); downloadAsset('guide-utilisateur', true)"></i>
+                    </p>
+                    <p (click)="downloadAsset('nomenclature')">
+                        La nomenclature
+                        <i class="ri-external-link-line"
+                            (click)="$event.stopPropagation(); downloadAsset('nomenclature', true)"></i>
+                    </p>
+                    <p (click)="downloadAsset('data-book')">
+                        Le data-book
+                        <i class="ri-external-link-line"
+                            (click)="$event.stopPropagation(); downloadAsset('data-book', true)"></i>
+                    </p>
+                    <p (click)="downloadAsset('calculatrice')">
+                        La calculatrice
+                        <i class="ri-download-line"></i>
+                    </p>
+                    @if (
+                    (userService.canViewVentilation() || userService.canViewActivities()) &&
+                    referentielService.referentielIsComplete()
+                    ) {
+                    <a [routerLink]="['/' + 'dashboard']" (click)="onSelect('/' + '')">Les extracteurs</a>
+                    }
+                    <p (click)="downloadAsset('fiche-agent', true)">
+                        Modèle de feuille de temps
+                        <i class="ri-download-line"></i>
+                    </p>
+                    @if (referentielService.referentielIsComplete()) {
+                    <a [routerLink]="['/' + 'temps-moyens']">Référentiels de temps moyens</a>
+                    }
+                </div>
             </div>
             }
             <div class="flex-1"></div>
@@ -96,16 +171,18 @@
                 <div class="top-header-back-title">
                     @if (backUrl) {
                     <aj-back-button [routerLink]="backUrl" [fragment]="backAnchor" class="back-url"
-                        [ngClass]="{ 'is-dark-screen': isDarkScreen }" /> }
+                        [ngClass]="{ 'is-dark-screen': isDarkScreen }" />
+                    }
                     @if (actionsLeftTemplate) {
                     <ng-container *ngTemplateOutlet="actionsLeftTemplate"></ng-container>
                     }
                     <div>
                         <div class="title-with-doc">
                             <h3 [innerHTML]="title"></h3>
-                            @if(tours && tours.length) {
+                            @if (tours && tours.length) {
                             <aj-tour-button class="no-print" [tours]="tours"></aj-tour-button>
-                            } @if (documentation) {
+                            }
+                            @if (documentation) {
                             <aj-help-button (click)="onTogglePanelHelper()"
                                 class="documentation no-print"></aj-help-button>
                             }
@@ -128,7 +205,7 @@
                     @if (titleTemplate) {
                     <ng-container *ngTemplateOutlet="titleTemplate"></ng-container>
                     }
-                    @if(actionsRightTemplate) {
+                    @if (actionsRightTemplate) {
                     <div class="space"></div>
                     <ng-container *ngTemplateOutlet="actionsRightTemplate"></ng-container>
                     }
@@ -138,9 +215,11 @@
                     [value]="dateSelector.value" [min]="dateSelector.minDate" [max]="dateSelector.maxDate"
                     [showArrow]="dateSelector.showArrow" (valueChange)="changeMonth($event)"
                     class="date-selector"></aj-date-select>
-                } @if (titleTemplate) {
+                }
+                @if (titleTemplate) {
                 <ng-container *ngTemplateOutlet="titleTemplate"></ng-container>
-                } @if (!alignLeft) {
+                }
+                @if (!alignLeft) {
                 <div class="space"></div>
                 }
                 <div class="actions">
@@ -201,8 +280,10 @@
 <ng-template #defaultActionTemplate></ng-template>
 
 <ng-template #defaultSubtitleTemplate>
-    {{ subtitle }} @if (subtitleName !== '') {
-    <label class="subtitle-name">{{ subtitleName }}</label> }
+    {{ subtitle }}
+    @if (subtitleName !== '') {
+    <label class="subtitle-name">{{ subtitleName }}</label>
+    }
 </ng-template>
 
 @if (promptComment) {
@@ -221,8 +302,8 @@
 }
 
 <div class="help-section" alt="">
-    <button class="help-button" (click)="helpSectionVisible = !helpSectionVisible">Besoin d'aide ?</button> @if
-    (helpSectionVisible) {
+    <button class="help-button" (click)="helpSectionVisible = !helpSectionVisible">Besoin d'aide ?</button>
+    @if (helpSectionVisible) {
     <div class="help-content animate__animated animate__fadeIn">
         <div class="help-content-header">
             <p>Bonjour, comment l'équipe A-JUST peut vous aider ?</p>
@@ -230,22 +311,32 @@
         </div>
         <div class="help-content-body">
             <div>
-                <a [href]="findHelpCenter('/contact')+(referentielService.isDroitLocal() ? '?dl=true&contact=true': '?contact=true')"
-                    alt="Nous contacter" target="_blank">⏺️ Échanger avec l'équipe</a>
-                <a [href]="findHelpCenter('/etre-appele')+(referentielService.isDroitLocal() ? '?dl=true': '')"
-                    alt="Être rappelé" target="_blank">📞 Être rappelé</a>
-                <a [href]="findHelpCenter('/prendre-rendez-vous')+(referentielService.isDroitLocal() ? '?dl=true': '')"
-                    alt="Prendre rendez-vous" target="_blank">📆 Prendre
-                    rendez-vous</a>
-                <a [href]="findHelpCenter('/')+(referentielService.isDroitLocal() ? '?dl=true': '')"
-                    alt="Accéder au centre d'aide" target="_blank">📚 Accéder au centre d'aide</a>
-
+                <a [href]="
+              findHelpCenter('/contact') +
+              (referentielService.isDroitLocal() ? '?dl=true&contact=true' : '?contact=true')
+            " alt="Nous contacter" target="_blank">
+                    ⏺️ Échanger avec l'équipe
+                </a>
+                <a [href]="findHelpCenter('/etre-appele') + (referentielService.isDroitLocal() ? '?dl=true' : '')"
+                    alt="Être rappelé" target="_blank">
+                    📞 Être rappelé
+                </a>
+                <a [href]="findHelpCenter('/prendre-rendez-vous') + (referentielService.isDroitLocal() ? '?dl=true' : '')"
+                    alt="Prendre rendez-vous" target="_blank">
+                    📆 Prendre rendez-vous
+                </a>
+                <a [href]="findHelpCenter('/') + (referentielService.isDroitLocal() ? '?dl=true' : '')"
+                    alt="Accéder au centre d'aide" target="_blank">
+                    📚 Accéder au centre d'aide
+                </a>
             </div>
             <div class="help-support-icon">
-                <a [href]="findHelpCenter('/contact')+(referentielService.isDroitLocal() ? '?dl=true&contact=true': '?contact=true')"
-                    alt="Accéder au centre d'aide" target="_blank">
-                    <img src="assets/icons/team/matteo.webp" alt="matteo">
-                    <img src="assets/icons/team/andre.webp" alt="andre">
+                <a [href]="
+              findHelpCenter('/contact') +
+              (referentielService.isDroitLocal() ? '?dl=true&contact=true' : '?contact=true')
+            " alt="Accéder au centre d'aide" target="_blank">
+                    <img src="assets/icons/team/matteo.webp" alt="matteo" />
+                    <img src="assets/icons/team/andre.webp" alt="andre" />
                 </a>
             </div>
         </div>

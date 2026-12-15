@@ -59,6 +59,17 @@ const MENU = [
     path: 'data',
     isSuperAdmin: false,
   },
+  {
+    label: 'Groupes de juridictions',
+    path: 'groups',
+    isSuperAdmin: false,
+  },
+  // TEMPORAIRE — mise en prod décembre 2026. À supprimer ensuite.
+  {
+    label: 'Prod décembre 2026',
+    path: 'prod-decembre-2026',
+    isSuperAdmin: true,
+  },
 ];
 
 @Component({

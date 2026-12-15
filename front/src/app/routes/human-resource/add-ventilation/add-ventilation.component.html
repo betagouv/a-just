@@ -90,7 +90,7 @@
             à vérifier
           </label>
           } @else if (
-          displayImportLabels===true) {
+          humanResourceService.addVentilationDisplayImportLabels()) {
           <label class="import-confirmation" [ngStyle]="{
                 color:
                   form.get('categoryId')?.value === null ||
@@ -119,39 +119,30 @@
 
         <div class="grid-triple">
           <div class="admin-element"
-            [ngClass]="{ error: form.get('categoryId')?.value === null && displayImportLabels === true }"
+            [ngClass]="{ error: form.get('categoryId')?.value === null && humanResourceService.addVentilationDisplayImportLabels() }"
             [ngClass]="{ error: humanResourceService.alertList().includes('category') }">
             <div class="label-aj">Catégorie :</div>
-            <select formControlName="categoryId">
-              @for (cat of categories; track cat.id) {
-              <option [value]="cat.id">
-                {{ cat.label }}
-              </option>
-              }
-            </select>
+            <aj-autocomplete id="ventilation-category" [options]="categories" [value]="form.controls.categoryId.value"
+              (optionChange)="setCategory($event)"></aj-autocomplete>
             @if (humanResourceService.alertList().includes('category')) {
             <aj-alert-small alertMessage="Vous devez saisir une catégorie !"
               (onClose)="removeAlertItem('category')"></aj-alert-small>
             }
           </div>
           <div class="admin-element"
-            [ngClass]="{ error: form.get('fonctionId')?.value === null && displayImportLabels === true }"
-            [ngClass]="{ error: humanResourceService.alertList().includes('fonction') }">
+            [ngClass]="{ error: form.get('fonctionId')?.value === null && humanResourceService.addVentilationDisplayImportLabels() }"
+            [ngClass]="{ error: humanResourceService.alertList().includes('fonction') }"
+            [ngStyle]="form.get('categoryId')?.value !== null ? {} : { 'pointer-events': 'none', opacity: .5 }">
             <div class="label-aj">Fonction :</div>
-            <select formControlName="fonctionId" (change)="setFonc($event.target)">
-              @for (fonc of fonctions; track fonc.id) {
-              <option [value]="fonc.id">
-                {{ fonc.label }}
-              </option>
-              }
-            </select>
+            <aj-autocomplete id="ventilation-fonction" [options]="fonctions" [value]="form.controls.fonctionId.value"
+              (optionChange)="setFonc($event)"></aj-autocomplete>
             @if (humanResourceService.alertList().includes('fonction')) {
             <aj-alert-small alertMessage="Vous devez saisir une fonction !"
               (onClose)="removeAlertItem('fonction')"></aj-alert-small>
             }
           </div>
           <div class="admin-element"
-            [ngClass]="{ error: form.get('etp')?.value === null && displayImportLabels === true }"
+            [ngClass]="{ error: form.get('etp')?.value === null && humanResourceService.addVentilationDisplayImportLabels() }"
             [ngClass]="{ error: humanResourceService.alertList().includes('etp') }" id="etpForm">
             <div class="label-aj">Temps de travail (en ETPT) :</div>
             <div class="calculatrice-button-container">
@@ -197,7 +188,7 @@
             <i class="ri-checkbox-circle-fill"></i>
             à vérifier
           </label>
-          } @else if (displayImportLabels===true) {
+          } @else if (humanResourceService.addVentilationDisplayImportLabels()) {
           <label class="import-confirmation" [ngStyle]="{
                 color: sumPercentImported !== 100 ? '#c3992a' : '#18753c',
                 'background-color': sumPercentImported !== 100 ? '#feebd0' : '#b8fec9',
@@ -224,13 +215,43 @@
           </div>
         </div>
 
+        @if(humanResourceService.ventilationLockedToCurrentBackup()) {
+        <p class="jurisdiction-lock">Vous modifiez uniquement l'affectation de {{ humanResourceService.hrBackupS()?.label }}.</p>
+        }
+        @if(humanResourceService.juridictionGroupSelected() && !humanResourceService.ventilationLockedToCurrentBackup()) {
+        <!-- // Temp values waiting for the backend to provide the dynamic values -->
+        <div class="arrondissement-header-container" #arrondissementHeader>
+          @if(humanResourceService.juridictionGroupSelected()?.fullAccess) {
+          <div class="arrondissement-header" data-backup-id="" [ngClass]="{ selected: backupIdSelected() === null }"
+            (click)="backupIdSelected.set(null)">
+            <p>Arrondissement</p>
+            @if(getNbContentieux()) {
+            <span class="pins">{{ getNbContentieux() }}</span>
+            }
+          </div>
+          }
+
+          @for (backup of humanResourceService.juridictionGroupSelected()?.backups; track backup.id) {
+          <div class="arrondissement-header" [attr.data-backup-id]="backup.id"
+            [ngClass]="{ selected: backupIdSelected() === backup.id }" (click)="backupIdSelected.set(backup.id)">
+            <p>{{ backup.label }}</p>
+            @if(getNbContentieux(backup.id)) {
+            <span class="pins">{{ getNbContentieux(backup.id) }}</span>
+            }
+          </div>
+          }
+        </div>
+        }
+
         <panel-activities [category]="getCategoryLabel()" [activities]="activities" [etp]="etp" [selected]="true"
           [indexSituation]="indexSituation" (referentielChange)="onNewReferentiel($event)" #panelActivities
-          [forceToShowContentieuxDetail]="forceToShowContentieuxDetail" [isEdited]="isEdit"></panel-activities>
+          [forceToShowContentieuxDetail]="forceToShowContentieuxDetail" [isEdited]="isEdit" [showSubBackups]="false"
+          [filterBackupId]="backupIdSelected()" [referentielList]="tabReferentiel()" (activitiesChange)="onActivitiesChange($event)"
+          [forceErrorOnEditElement]="humanResourceService.juridictionGroupSelected() && backupIdSelected() === null ? 'Vous ne pouvez pas modifier la ventilation si vous avez sélectionné un arrondissement' : null"></panel-activities>
       </div>
       <div class="bottom-container" id="bottom-container" #bottomContainerTarget>
         <div class="date-start"
-          [ngClass]="{ error: form.get('activitiesStartDate')?.value === null && displayImportLabels }">
+          [ngClass]="{ error: form.get('activitiesStartDate')?.value === null && humanResourceService.addVentilationDisplayImportLabels() }">
           <div class="header">
             @if (isEdit) {
             <p>Modification de la situation</p>
@@ -244,7 +265,7 @@
               <i class="ri-checkbox-circle-fill"></i>
               à vérifier
             </label>
-            } @else if (displayImportLabels===true) {
+            } @else if (humanResourceService.addVentilationDisplayImportLabels()) {
             <label class="import-confirmation" [ngStyle]="{
                   color: form.get('activitiesStartDate')?.value === null ? '#c3992a' : '#18753c',
                   'background-color': form.get('activitiesStartDate')?.value === null ? '#feebd0' : '#b8fec9',
@@ -258,7 +279,7 @@
           <div class="date-start-content" [ngClass]="{
               error:
                 humanResourceService.alertList().includes('activitiesStartDate') ||
-                (form.get('activitiesStartDate')?.value === null && displayImportLabels),
+                (form.get('activitiesStartDate')?.value === null && humanResourceService.addVentilationDisplayImportLabels()),
             }">
             <aj-date-select [title]="ajDateSelectTitle" [value]="form.get('activitiesStartDate')?.value"
               (valueChange)="onActivitiesStartDateUserChange($event)" [manualInput]="true"></aj-date-select>
@@ -326,7 +347,7 @@
     @if (saveActions) {
     <div class="actions">
       <button class="outline blue strict-border"
-        (click)="close.emit(); displayImportLabels = false; sumPercentImported = 0">
+        (click)="close.emit(); humanResourceService.addVentilationDisplayImportLabels.set(false); sumPercentImported = 0">
         Annuler
       </button>
       <button class="primary strict-border" (click)="onSave()">Enregistrer</button>

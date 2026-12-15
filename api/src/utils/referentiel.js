@@ -119,18 +119,38 @@ export function getIdsIndispo(list) {
   return idsIndispo
 }
 
+/** Préfixe de label qui limite la visibilité à l'extracteur des données d'activité. */
+export const EXTRACTOR_ONLY_LABEL_PREFIX = '100.'
+
 /**
- * Extraction des codes contenus dans un label
+ * Contentieux spécifique (code « 100. »).
+ * Ses valeurs restent sur sa propre ligne et ne remontent pas dans un niveau supérieur.
+ * @param {*} codeImport
+ * @returns {boolean}
+ */
+export function isSpecificContentieux(codeImport) {
+  return typeof codeImport === 'string' && codeImport.startsWith(EXTRACTOR_ONLY_LABEL_PREFIX)
+}
+
+/**
+ * Extraction des codes contenus dans un label.
+ * Le préfixe « 100. » limite la visibilité à l'extracteur des données d'activité
+ * (l'extracteur des données de ventilation n'est pas actif) et reste dans le code
+ * d'import pour distinguer ce contentieux du code classique sans préfixe.
  * @param {*} label
  * @returns
  */
 export function extractCodeFromLabelImported(label) {
+  const extractorOnly = typeof label === 'string' && label.startsWith(EXTRACTOR_ONLY_LABEL_PREFIX)
+  const value = extractorOnly ? label.slice(EXTRACTOR_ONLY_LABEL_PREFIX.length).trimStart() : label
   const regex = new RegExp('([0-9.]*)(.*)')
-  const regexExec = regex.exec(label)
+  const regexExec = regex.exec(value)
   if (regexExec) {
+    const code = regexExec[1]
     return {
-      code: regexExec[1],
+      code: extractorOnly && code ? EXTRACTOR_ONLY_LABEL_PREFIX + code : code,
       label: (regexExec[2] + '').trim(),
+      extractorOnly,
     }
   }
 

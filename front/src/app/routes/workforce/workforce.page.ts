@@ -1,4 +1,4 @@
-import { Component, inject, OnDestroy, OnInit } from '@angular/core'
+import { Component, effect, inject, OnDestroy, OnInit } from '@angular/core'
 import { orderBy, sortBy, sumBy, union } from 'lodash'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { FilterPanelComponent, FilterPanelInterface } from './filter-panel/filter-panel.component'
@@ -256,10 +256,6 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
    */
   indexValuesFinded: number = 0
   /**
-   * Backup des RH
-   */
-  hrBackup: BackupInterface | null = null
-  /**
    * Date selectionnée
    */
   dateSelected: Date = this.workforceService.dateSelected.getValue()
@@ -316,19 +312,19 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
   /**
    * Intro JS Steps
    */
-  introSteps: IntroJSStep[] = this.isTJ()
+  private baseIntroSteps: IntroJSStep[] = this.isTJ()
     ? [
         {
           target: '#wrapper-contener',
           title: 'A quoi sert le ventilateur ?',
           intro:
-            "En renseignant la situation de chacun des agents de votre juridiction dans une fiche individuelle, cette fonctionnalité vous permet de <b>visualiser en un coup d'œil et à la date de votre choix pour l'ensemble des agents du TJ leur ETPT réel et l'affectation de chacun</b> sur les différents contentieux.",
+            "En renseignant la situation de chacun des agents dans une fiche individuelle, cette fonctionnalité vous permet de <b>visualiser en un coup d'œil et à la date de votre choix l'ETPT réel de vos équipes et l'affectation de chacun</b> sur les différents contentieux du site sélectionné ou à l'échelle de l'arrondissement judiciaire.",
         },
         {
           target: '.header-list',
           title: 'Liste des contentieux',
           intro:
-            "Retrouvez ici la <b>liste des contentieux</b> traités par la juridiction et sur lesquels vos agents sont mobilisés. Une fois leur fiche individuelle renseignée, vous pourrez visualiser le <b>volume global d'ETPT</b> affecté par votre juridiction au <b>traitement de chaque type d'activité</b> par <b>catégorie d'agent</b>.",
+            "Retrouvez ici la <b>liste des contentieux</b> traités pour le site sélectionné et sur lesquels vos agents sont mobilisés. Une fois leur fiche individuelle renseignée, vous pourrez visualiser le <b>volume global d'ETPT</b> affecté au <b>traitement de chaque type d'activité</b> par <b>catégorie d'agent</b>.",
         },
         {
           target: '.step-3 > .title',
@@ -346,7 +342,7 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
           target: 'person-preview',
           title: 'Ajuster une fiche en cliquant directement sur celle-ci',
           intro:
-            "Vous pourrez ainsi modifier les <b>nom</b>, <b>prénom</b>, <b>matricule</b> et <b>date d'arrivée</b> ou de départ de la juridiction d'un agent, en saisissant les nouvelles valeurs directement dans les champs concernés. Vous aurez également la possibilité d'ajouter un commentaire et des indisponibilités.<br/><br/>Dans ces fiches agents, vous pourrez <b>renseigner ou modifier la répartition en pourcentage du temps de travail</b> de chaque agent sur les différents contentieux ou sous-contentieux qu'il traite.<br/><br/>Dès lors, plus besoin de faire de calculs d'ETPT en proportion du temps de travail ou de la <b>date d’arrivée</b> dans la juridiction : A-JUST s’en chargera pour vous !",
+            "Vous pourrez ainsi modifier les <b>nom</b>, <b>prénom</b>, <b>matricule</b> et <b>date d'arrivée</b> ou de départ de la juridiction d'un agent, en saisissant les nouvelles valeurs directement dans les champs concernés. Vous aurez également la possibilité d'ajouter un commentaire et des indisponibilités.<br/><br/>Dans ces fiches agents, vous pourrez <b>renseigner ou modifier la répartition en pourcentage du temps de travail</b> de chaque agent sur les différents contentieux ou sous-contentieux qu'il traite. Vous pourrez uniquement modifier l'activité de l'agent sur le site sélectionné.<br/><br/>Dès lors, plus besoin de faire de calculs d'ETPT en proportion du temps de travail ou de la <b>date d’arrivée</b> dans la juridiction : A-JUST s’en chargera pour vous !",
         },
         {
           target: '.search-zone',
@@ -358,7 +354,7 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
           target: '.add-collaborator',
           title: 'Ajouter un nouvel agent :',
           intro:
-            "Vous pouvez ajouter un agent s'il n'est pas dans les effectifs présents dans A-JUST. <br/><br/>Renseignez les informations demandées, une date d'arrivée et de départ lors que celle-ci est connue. Vous pouvez effectuer une première ventilation ; pensez à <b>vérifier que votre taux d'affectation est de 100%</b> à l’aide de la barre de remplissage située sous les contentieux.",
+            "Vous pouvez ajouter un agent s'il n'est pas dans les effectifs présents dans A-JUST. L'ajout doit être effectué sur le site correspondant et non à l'échelle de l'arrondissement judiciaire.<br/><br/>Renseignez les informations demandées, une date d'arrivée et de départ lors que celle-ci est connue. Vous pouvez effectuer une première ventilation ; pensez à <b>vérifier que votre taux d'affectation est de 100%</b> à l’aide de la barre de remplissage située sous les contentieux.",
         },
         {
           target: '.menu-item.tools',
@@ -434,21 +430,53 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
         },
       ]
 
+  private introStepsForTour: IntroJSStep[] | null = null
+  private introStepsHideAddAgent: boolean | null = null
+
+  /**
+   * Sur un arrondissement, le bouton d'ajout d'agent n'existe pas : l'étape correspondante est retirée.
+   */
+  get introSteps(): IntroJSStep[] {
+    const hideAddAgent = this.isTJ() && this.humanResourceService.isArrondissement()
+    if (this.introStepsForTour && this.introStepsHideAddAgent === hideAddAgent) {
+      return this.introStepsForTour
+    }
+
+    this.introStepsHideAddAgent = hideAddAgent
+    this.introStepsForTour = hideAddAgent
+      ? this.baseIntroSteps.filter((step) => step.target !== '.add-collaborator')
+      : this.baseIntroSteps
+    return this.introStepsForTour
+  }
+
+  /**
+   * Juridiction sélectionnée. Null si aucune ou si un arrondissement est affiché.
+   */
+  get lockedBackupId(): number | null {
+    const backupId = this.humanResourceService.backupIdS()
+    return backupId != null && backupId > 0 ? backupId : null
+  }
+
   /**
    * Constructor
    */
   constructor() {
     super()
+
+    effect(() => {
+      const hrBackupId = this.humanResourceService.backupIdS()
+      if (hrBackupId !== null && hrBackupId !== undefined && !this.hasTrackedVentilationView) {
+        this.hasTrackedVentilationView = true
+        this.humanResourceService.trackVentilationView(hrBackupId)
+      }
+      this.onFilterList()
+    })
   }
 
   /**
    * Initialisation du composent
    */
   ngOnInit() {
-    if (!this.userService.canViewVentilation()) {
-      this.userService.redirectToHome()
-    }
-
     this.watch(
       this.humanResourceService.contentieuxReferentiel.subscribe((ref: ContentieuReferentielInterface[]) => {
         this.referentiel = ref.filter((a) => this.referentielService.idsIndispo.indexOf(a.id) === -1).map((r) => ({ ...r, selected: true }))
@@ -519,16 +547,6 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
         this.onFilterList()
       }),
     )
-    this.watch(
-      this.humanResourceService.hrBackup.subscribe((hrBackup: BackupInterface | null) => {
-        this.hrBackup = hrBackup
-        if (hrBackup && !this.hasTrackedVentilationView) {
-          this.hasTrackedVentilationView = true
-          this.humanResourceService.trackVentilationView(hrBackup.id)
-        }
-        this.onFilterList()
-      }),
-    )
     this.route.queryParams.pipe(debounceTime(300)).subscribe((params) => {
       const { c: categoryId } = params
 
@@ -583,11 +601,7 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
         personal = formatedList.hrFiltered
 
         personal.map((h: any) => {
-          let realETP = (h.etp || 0) - h.hasIndisponibility
-          if (realETP < 0) {
-            realETP = 0
-          }
-          etpt += realETP
+          etpt += this.humanResourceService.etptDisplayed(h)
         })
       }
 
@@ -614,7 +628,7 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
    * Ajout d'une RH
    */
   async addHR() {
-    const newId = await this.humanResourceService.createHumanResource(this.dateSelected)
+    const newId = await this.humanResourceService.createHumanResource()
     this.route.snapshot.fragment = newId + ''
     this.router.navigate(['/resource-humaine', newId])
   }
@@ -766,7 +780,7 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
    * Filtre liste RH
    */
   onFilterList(memorizeScroolPosition = false, keepEmptyVentilation = true, isFirstLoad = false) {
-    if (!this.categoriesFilterList.length || !this.referentiel.length || !this.hrBackup) {
+    if (!this.categoriesFilterList.length || !this.referentiel.length || this.humanResourceService.backupIdS() === null) {
       return
     }
 
@@ -798,7 +812,7 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
     this.appService.appLoading.next(true)
     this.humanResourceService
       .onFilterList(
-        this.humanResourceService.backupId.getValue() || 0,
+        this.humanResourceService.backupIdS() || 0,
         this.dateSelected,
         selectedReferentielIds,
         selectedSubReferentielIds,
@@ -1094,9 +1108,19 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
   }
 
   /**
+   * Activité prise en compte pour le total d'un contentieux.
+   * Sur une juridiction, seules les ventilations de ce backup comptent.
+   */
+  activityMatchesBackup(activity: RHActivityInterface, backupId: number | null) {
+    if (backupId == null) return true
+    return (activity.backup?.id ?? activity.backupId) === backupId
+  }
+
+  /**
    * Calcul de l'ETP total
    */
   calculateTotalAffected() {
+    const lockedBackupId = this.lockedBackupId
     this.listFormated = this.listFormated.map((group) => {
       group.referentiel = group.referentiel.map((r) => ({
         ...r,
@@ -1108,7 +1132,12 @@ export class WorkforcePage extends MainClass implements OnInit, OnDestroy {
         hr.tmpActivities = {}
 
         group.referentiel = group.referentiel.map((ref) => {
-          hr.tmpActivities[ref.id] = hr.currentActivities.filter((r) => r.contentieux && r.contentieux.id === ref.id)
+          hr.tmpActivities[ref.id] = hr.currentActivities.filter(
+            (activity) =>
+              activity.contentieux &&
+              activity.contentieux.id === ref.id &&
+              this.activityMatchesBackup(activity, lockedBackupId),
+          )
           if (hr.tmpActivities[ref.id].length) {
             const timeAffected = sumBy(hr.tmpActivities[ref.id], 'percent')
             if (timeAffected) {

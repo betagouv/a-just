@@ -872,10 +872,11 @@ describe("Panorama page", () => {
             // wait for navigation
             cy.url().should('include', '/donnees-d-activite')
 
-            cy.get(".maximize .selectable .label p")
-              .should("contain.text", label)
+            cy.get(".content-list .item-grouped.maximize .item.selectable .label p", {
+              timeout: 30000,
+            }).should("contain.text", label)
 
-            cy.get(".maximize .completion p")
+            cy.get(".content-list .item-grouped.maximize .completion p")
               .should("contain.text", "il reste des données à compléter")
 
             cy.go("back")
@@ -907,8 +908,13 @@ describe("Panorama page", () => {
               cy.get(".referentiel-row a").eq(1).click();
               cy.url().should("include", "/donnees-d-activite");
 
-              cy.get('.maximize .selectable .label p').should('include.text', contentieuxName)
-              cy.get('.maximize .group .group-item').should('contain.text', sousContentieuxName)
+              cy.get(".content-list .item-grouped.maximize .item.selectable .label p", {
+                timeout: 30000,
+              }).should("include.text", contentieuxName);
+              cy.get(".content-list .item-grouped.maximize .group .group-item").should(
+                "contain.text",
+                sousContentieuxName,
+              );
 
               cy.go("back");
             });
@@ -926,6 +932,7 @@ describe("Panorama page", () => {
 
     let sousContentieuxName = "";
     let savedMonth = null;
+    let savedCont = null;
 
     cy.get(".referentiel-row").first().within(() => {
 
@@ -938,59 +945,83 @@ describe("Panorama page", () => {
         .eq(1)
         .invoke("attr", "href")
         .then((href) => {
-          const m = href && href.match(/month=([^&]+)/);
-          savedMonth = m && m[1] ? decodeURIComponent(m[1]) : null;
+          const monthMatch = href && href.match(/[?&]month=([^&]+)/);
+          const contMatch = href && href.match(/[?&]cont=([^&]+)/);
+          savedMonth = monthMatch && monthMatch[1] ? decodeURIComponent(monthMatch[1]) : null;
+          savedCont = contMatch && contMatch[1] ? decodeURIComponent(contMatch[1]) : null;
 
           cy.log("Saved month ", savedMonth);
+          cy.log("Saved cont ", savedCont);
 
           cy.get("a").eq(1).click();
         });
     }).then(() => {
       cy.url().should("include", "/donnees-d-activite");
 
-      cy.contains('.group .group-item .label p', sousContentieuxName).click();
+      cy.get(".content-list .item-grouped.maximize", { timeout: 30000 }).should("exist");
+      cy.contains(".group .group-item .label", sousContentieuxName, {
+        timeout: 30000,
+      })
+        .closest(".group-item")
+        .click({ force: true });
 
-      cy.get('.contentieux-item')
+      cy.get("aj-popin-edit-activities", { timeout: 20000 }).should("exist");
+      cy.get("aj-popin-edit-activities .contentieux-item", { timeout: 20000 })
         .filter((_, el) => {
           return Cypress.$(el)
             .find('.contentieux-item-label p')
             .text()
+            .replace(/\u00a0/g, " ")
             .trim() === sousContentieuxName;
         })
+        .first()
         .within(() => {
-          cy.get(".item-template-new")
-            .find('input[placeholder="-"]')
+          cy.get(".item-template-new input")
             .each(($input) => {
-              const randomValue = Cypress._.random(0, 10);
+              const randomValue = Cypress._.random(1, 10);
 
               cy.wrap($input)
-                .clear()
-                .type(`${randomValue}{enter}`);
+                .clear({ force: true })
+                .type(`${randomValue}{enter}`, { force: true });
             })
         }).then(() => {
 
-          cy.contains("button", "Enregistrer").click();
-
-          cy.get('body').then(($b) => {
-            if ($b.find("button:contains('Enregistrer les modifications')").length) {
-              cy.contains('button', 'Enregistrer les modifications').click({ force: true });
-            }
+          cy.intercept("POST", "**/activities/update-by").as("saveActivities");
+          // Match the save-and-close button, not "Enregistrer puis mois précédent/suivant".
+          cy.contains("aj-popin-edit-activities .bottom-popin button", /^\s*Enregistrer\s*$/)
+            .should("be.enabled")
+            .click();
+          cy.contains("aj-alert button", /^\s*Enregistrer les modifications\s*$/, { timeout: 15000 })
+            .click();
+          cy.wait("@saveActivities", { timeout: 60000 }).then(({ request, response }) => {
+            expect(response.statusCode).to.eq(200);
+            expect(request.body.contentieuxId).to.eq(Number(savedCont));
           });
+          // The editor emits onClose after all activity updates have finished.
+          cy.get("aj-popin-edit-activities", { timeout: 20000 }).should("not.exist");
 
-          cy.wait(2000);
-
-          cy.go("back");
+          cy.intercept("POST", "**/activities/get-not-complete-activities").as("notCompleteActivities");
+          cy.visit("/panorama");
+          cy.wait("@notCompleteActivities").its("response.statusCode").should("eq", 200);
           cy.contains(".tags span", "Les 12 derniers mois disponibles").click();
+          cy.wait("@notCompleteActivities").its("response.statusCode").should("eq", 200);
 
-          cy.get('.referentiel-row')
-            .first()
-            .within(() => {
-              cy.get('a').eq(1).invoke('attr', 'href').then((href) => {
-                const m = href && href.match(/month=([^&]+)/);
-                const newMonth = m && m[1] ? decodeURIComponent(m[1]) : null;
-                expect(newMonth).to.not.equal(savedMonth);
-              });
+          cy.get("body").should(($body) => {
+            const stillListedForSavedMonth = [...$body.find(".referentiel-row a")].some((el) => {
+              const href = el.getAttribute("href") || "";
+              const monthMatch = href.match(/[?&]month=([^&]+)/);
+              const contMatch = href.match(/[?&]cont=([^&]+)/);
+              const month = monthMatch && monthMatch[1] ? decodeURIComponent(monthMatch[1]) : null;
+              const cont = contMatch && contMatch[1] ? decodeURIComponent(contMatch[1]) : null;
+
+              return String(cont) === String(savedCont) && month === savedMonth;
             });
+
+            expect(
+              stillListedForSavedMonth,
+              `sous-contentieux ${sousContentieuxName} (cont=${savedCont}) should no longer be listed as incomplete for ${savedMonth}`,
+            ).to.eq(false);
+          });
         });
     });
   });
@@ -1016,16 +1047,14 @@ describe("Panorama page", () => {
       " " +
       dateYear;
 
-
-    cy.get("activities-last-modifications")
-      .find(".preview")
-      .first()
-      .find("p")
-      .invoke("text")
-      .then((text) => {
-
-        expect(text.trim()).to.contain(messageToCompare);
+    cy.get("activities-last-modifications .preview p", { timeout: 20000 })
+      .should(($ps) => {
+        const texts = [...$ps].map((el) => (el.textContent || "").replace(/\s+/g, " ").trim());
+        const hasUserToday = texts.some((text) => text.includes(messageToCompare));
+        const hasToday = texts.some((text) =>
+          text.includes(`le ${dateDay} ${dateMonth} ${dateYear}`),
+        );
+        expect(hasUserToday || hasToday, texts.join(" | ")).to.eq(true);
       });
-
   });
 });

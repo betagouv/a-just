@@ -1,6 +1,6 @@
-import { inject, Injectable, Input, signal, WritableSignal } from '@angular/core'
+import { computed, effect, inject, Injectable, signal, WritableSignal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { isNaN, maxBy, minBy, orderBy, sumBy, uniqBy } from 'lodash'
+import { isNaN, maxBy, minBy, orderBy, sumBy } from 'lodash'
 import { BehaviorSubject } from 'rxjs'
 import { ActivitiesService } from '../activities/activities.service'
 import { ServerService } from '../http-server/server.service'
@@ -12,7 +12,9 @@ import { importedSituation } from '../../routes/human-resource/add-ventilation/a
 import { HumanResourceInterface } from '../../interfaces/human-resource-interface'
 import { RHActivityInterface } from '../../interfaces/rh-activity'
 import { getShortMonthString, today } from '../../utils/dates'
+import { contentieuxChildToParent, etptScale } from '../../utils/etpt-share'
 import { HRSituationInterface } from '../../interfaces/hr-situation'
+import { JuridictionGroupInterface } from '../../interfaces/juridictions.interface'
 
 /**
  * Service de récupération des fiches +
@@ -45,17 +47,131 @@ export class HumanResourceService {
    */
   contentieuxReferentielOnlyFiltered: BehaviorSubject<ContentieuReferentielInterface[]> = new BehaviorSubject<ContentieuReferentielInterface[]>([])
   /**
+   * Référentiel de l'arrondissement. Sans arrondissement, c'est celui du backup.
+   * Les pastilles de ventilation s'en servent : il contient les contentieux
+   * réservés aux autres juridictions du groupe.
+   */
+  contentieuxReferentielArrondissement: BehaviorSubject<ContentieuReferentielInterface[]> = new BehaviorSubject<ContentieuReferentielInterface[]>([])
+  /**
    * Liste des juridictions dont à accès l'utilisateur
    */
   backups: BehaviorSubject<BackupInterface[]> = new BehaviorSubject<BackupInterface[]>([])
+  /**
+   * Converti en signal la variable backups qui est une observable
+   */
+  backupsS = toSignal(this.backups, { initialValue: [] })
   /**
    * Id de la juridiction selectionnée
    */
   backupId: BehaviorSubject<number | null> = new BehaviorSubject<number | null>(null)
   /**
+   * Converti en signal la variable backupId qui est une observable
+   */
+  backupIdS = toSignal(this.backupId, { initialValue: null })
+  /**
    * Juridiction selectionnée
    */
   hrBackup: BehaviorSubject<BackupInterface | null> = new BehaviorSubject<BackupInterface | null>(null)
+  /**
+   * Converti en signal la variable hrBackup qui est une observable
+   */
+  hrBackupS = toSignal(this.hrBackup, { initialValue: null })
+  /**
+   * Liste des groupes de juridictions dont à accès l'utilisateur
+   */
+  juridictionGroups = signal<JuridictionGroupInterface[]>([])
+  /**
+   * Juridiction group selected
+   */
+  juridictionGroupSelected = computed<JuridictionGroupInterface | null>(() => {
+    const backupId = this.backupIdS()
+    if (backupId === null || backupId === undefined) {
+      return null
+    }
+
+    if (backupId > 0) {
+      return this.juridictionGroups().find((g) => g.backups?.some((b) => b.id === backupId)) || null
+    }
+
+    return this.juridictionGroups().find((g) => g.id === backupId * -1) || null
+  })
+  /**
+   * Droit d'édition: une juridiction précise (id positif) est toujours éditable,
+   * un arrondissement (id négatif) seulement avec un accès complet au groupe.
+   */
+  canEditSelectedJuridiction = computed(() => {
+    const currentArr = this.juridictionGroupSelected()
+    if (currentArr) {
+      return currentArr.fullAccess === true
+    } else {
+      return true
+    }
+  })
+  /**
+   * Juridictions portées par une fiche : rattachement et ventilations.
+   */
+  agentBackupIds(hr: HumanResourceInterface | null | undefined): number[] {
+    const ids = new Set<number>()
+    if (!hr) return []
+
+    if (hr.backupId) ids.add(hr.backupId)
+    for (const situation of hr.situations || []) {
+      for (const activity of situation.activities || []) {
+        const id = activity.backup?.id ?? activity.backupId
+        if (id) ids.add(id)
+      }
+    }
+
+    return [...ids]
+  }
+  /**
+   * Sur une juridiction, la ventilation de cette juridiction est modifiable
+   * même si l'agent est aussi affecté ailleurs. La vue arrondissement reste
+   * réservée à l'accès complet du groupe.
+   */
+  canEditAgent(_hr: HumanResourceInterface | null | undefined): boolean {
+    const backupId = this.backupIdS() ?? 0
+    if (backupId <= 0 || this.canEditSelectedJuridiction()) {
+      return this.canEditSelectedJuridiction()
+    }
+
+    return true
+  }
+  /**
+   * Suppression de la fiche ou d'une situation : toutes les juridictions de l'agent
+   * doivent être accessibles, sinon la part ventilée ailleurs serait effacée.
+   */
+  canFullyEditAgent(hr: HumanResourceInterface | null | undefined): boolean {
+    if (!this.canEditAgent(hr)) return false
+
+    const accessible = new Set(this.backupsS().map((backup) => backup.id))
+    return this.agentBackupIds(hr).every((id) => accessible.has(id))
+  }
+  /**
+   * Sans accès complet au groupe, la ventilation ne se modifie que sur la juridiction affichée.
+   */
+  ventilationLockedToCurrentBackup(): boolean {
+    const backupId = this.backupIdS() ?? 0
+    return backupId > 0 && !this.canEditSelectedJuridiction()
+  }
+  /**
+   * Vérifie si la juridiction est une juridiction et non un arrondissement
+   */
+  isBackup = computed(() => {
+    const backupId = this.backupIdS() ?? 0
+    return backupId > 0
+  })
+  /**
+   * Vérifie si la juridiction est un arrondissement
+   */
+  isArrondissement = computed(() => {
+    const backupId = this.backupIdS() ?? 0
+    return backupId < 0
+  })
+  /**
+   * Liste des juridictions de l'utilisateur qui n'appartiennent à aucun groupe
+   */
+  backupsWithoutGroup = signal<BackupInterface[]>([])
   /**
    * Liste des catégories
    */
@@ -105,42 +221,101 @@ export class HumanResourceService {
    */
   lastBackupId: number | null = null
   /**
-   * Converti en signal la variable hrBackup qui est une observable
+   * Group ou juridiction selected => Workspace selected
    */
-  hrBackupS = toSignal(this.hrBackup, { initialValue: null })
+  workspaceSelected = computed(() => {
+    const backupId = this.backupIdS()
+    if (backupId === null || backupId === undefined || backupId === 0) {
+      return null
+    }
+
+    if (backupId > 0) {
+      return this.hrBackupS() || null
+    }
+
+    return this.juridictionGroupSelected() || null
+  })
+  /**
+   * Vérifie si la juridiction est une juridiction de TPRX, Attention c'est une valeur basé sur le label
+   */
+  isTPRX = computed(() => {
+    const backupLabel = this.hrBackupS()?.label
+    if (!backupLabel) {
+      return false
+    }
+    // Les labels TPRX sont de la forme « TPRX SALON DE PROVENCE », pas seulement « TPRX ».
+    return /^(TPX|TPRX)(\s|$)/.test(backupLabel.trim().toUpperCase())
+  })
   /**
    * Liste des alertes
    */
-  @Input() alertList: WritableSignal<string[]> = signal([])
+  alertList: WritableSignal<string[]> = signal([])
+  /**
+   * backupId lu dans le localStorage, appliqué seulement une fois la liste
+   * des juridictions autorisées connue.
+   */
+  private pendingBackupId: number | null = null
+  /**
+   *
+   */
+  addVentilationDisplayImportLabels = signal<boolean>(false)
 
   /**
    * Constructeur qui lance le chargement d'une juridiction au chargement de la page
    */
   constructor() {
-    if (localStorage.getItem('backupId')) {
-      const backupId = localStorage.getItem('backupId') || 0
-      this.backupId.next(+backupId)
+    const storedBackupId = localStorage.getItem('backupId')
+    if (storedBackupId != null && storedBackupId !== '') {
+      const id = Number(storedBackupId)
+      // 0 n'est ni une juridiction ni un arrondissement : la valeur sera écartée
+      // dès que la liste autorisée est connue.
+      this.pendingBackupId = Number.isFinite(id) ? id : 0
     }
 
-    this.backupId.subscribe((id) => {
-      this.activitiesService.hrBackupId = id
-
-      if (id) {
-        localStorage.setItem('backupId', '' + id)
+    effect(() => {
+      const backups = this.backupsS()
+      if (!backups || backups.length === 0) {
+        return
       }
 
-      const bk: BackupInterface | undefined = this.backups.getValue().find((b) => b.id === id)
-      this.hrBackup.next(bk || null)
+      const current = this.backupIdS()
+      const candidate = current ?? this.pendingBackupId
+      if (candidate == null) {
+        const fallbackId = backups[0].id
+        if (current !== fallbackId) {
+          this.backupId.next(fallbackId)
+        }
+        return
+      }
+
+      // les groupes sont posés avant `backups` dans initDatas : on peut
+      // résoudre un id négatif (arrondissement) dès que les juridictions arrivent.
+      if (!this.isWorkspaceAllowed(candidate, backups)) {
+        this.pendingBackupId = null
+        localStorage.removeItem('backupId')
+        const fallbackId = backups[0].id
+        if (current !== fallbackId) {
+          this.backupId.next(fallbackId)
+        }
+        return
+      }
+
+      if (current !== candidate) {
+        this.pendingBackupId = null
+        this.backupId.next(candidate)
+        return
+      }
+
+      this.pendingBackupId = null
+      this.onSelectBackupOrGroup(candidate)
     })
 
-    this.backups.subscribe((list) => {
-      let backup = list.find((b) => b.id === this.backupId.getValue())
-      if (list.length && !backup) {
-        this.backupId.next(list[0].id)
-        list.find((b) => b.id === this.backupId.getValue())
+    effect(() => {
+      const backupId = this.backupIdS()
+      if (backupId !== null) {
+        this.activitiesService.hrBackupId = backupId || null
+        localStorage.setItem('backupId', '' + backupId)
       }
-      const bk: BackupInterface | undefined = list.find((b) => b.id === this.backupId.getValue())
-      this.hrBackup.next(bk || null)
     })
   }
 
@@ -158,33 +333,24 @@ export class HumanResourceService {
     }
   }
 
-  /**
-   * Liste des fiches d'une juridiction
-   * @param id
-   * @returns
-   */
-  getCurrentHR(id: number | null) {
-    return this.serverService
-      .post('human-resources/get-current-hr', {
-        backupId: id,
-      })
-      .then((r) => r.data)
+  private track(path: string, payload: object) {
+    return this.serverService.post(path, payload)
   }
 
   trackVentilationView(backupId: number) {
-    return this.serverService.post('human-resources/log-ventilation-view', { backupId })
+    return this.track('human-resources/log-ventilation-view', { backupId })
   }
 
   trackHumanResourceView(hrId: number) {
-    return this.serverService.post('human-resources/log-human-resource-view', { hrId })
+    return this.track('human-resources/log-human-resource-view', { hrId })
   }
 
   trackVentilationDateChange(backupId: number, date: Date | string) {
-    return this.serverService.post('human-resources/log-ventilation-date-change', { backupId, date })
+    return this.track('human-resources/log-ventilation-date-change', { backupId, date })
   }
 
   trackVentilationCategoryChange(backupId: number, categoryId: number, selected: boolean) {
-    return this.serverService.post('human-resources/log-ventilation-category-change', { backupId, categoryId, selected })
+    return this.track('human-resources/log-ventilation-category-change', { backupId, categoryId, selected })
   }
 
   trackVentilationOptionsChange(
@@ -203,10 +369,9 @@ export class HumanResourceService {
   }
   /**
    * Création d'une fiche vide
-   * @param date
    * @returns
    */
-  async createHumanResource(date: Date) {
+  async createHumanResource() {
     const activities: RHActivityInterface[] = []
 
     const hr = {
@@ -219,18 +384,15 @@ export class HumanResourceService {
       updatedAt: new Date(),
     }
 
-    //if (hr.firstName !== 'Prénom' && hr.lastName !== 'Nom') {
     const newHR = await this.updateRemoteHR(hr)
     return newHR.id
-    return hr.id
-    //} else return null
   }
 
   /**
    * Suppression d'un jeu de donnée d'une juridiction
    * @returns
    */
-  removeBackup() {
+  async removeBackup() {
     if (confirm('Êtes-vous sûr de vouloir supprimer cette sauvegarde?')) {
       return this.serverService.delete(`human-resources/remove-backup/${this.backupId.getValue()}`).then(() => {
         this.backupId.next(null)
@@ -333,49 +495,6 @@ export class HumanResourceService {
     }
 
     return Promise.resolve()
-  }
-
-  /**
-   * Filtre des activités saisies à une date précise
-   * @param list
-   * @param date
-   * @returns
-   */
-  filterActivitiesByDate(list: RHActivityInterface[], date: Date): RHActivityInterface[] {
-    list = orderBy(list || [], ['dateStart'], ['desc'])
-    list = list.filter((a: any) => {
-      const dateStop = a.dateStop ? today(a.dateStop) : null
-      const dateStart = a.dateStart ? today(a.dateStart) : null
-
-      return (
-        (dateStart === null && dateStop === null) ||
-        (dateStart && dateStart.getTime() <= date.getTime() && dateStop === null) ||
-        (dateStart === null && dateStop && dateStop.getTime() >= date.getTime()) ||
-        (dateStart && dateStart.getTime() <= date.getTime() && dateStop && dateStop.getTime() >= date.getTime())
-      )
-    })
-
-    return uniqBy(list, 'referentielId')
-  }
-
-  /**
-   * Suppression des doublons de situations
-   * @param situations
-   * @returns
-   */
-  distinctSituations(situations: HRSituationInterface[]) {
-    const listTimeTamps: number[] = []
-
-    return situations.reduce((previousValue: HRSituationInterface[], currentValue: HRSituationInterface) => {
-      const d = today(currentValue.dateStart)
-      const getTime = d.getTime()
-      if (listTimeTamps.indexOf(getTime) === -1) {
-        listTimeTamps.push(getTime)
-        previousValue.push(currentValue)
-      }
-
-      return previousValue
-    }, [])
   }
 
   /**
@@ -492,11 +611,12 @@ export class HumanResourceService {
    * @returns
    */
   async updatePersonById(orignalObject: HumanResourceInterface, params: Object): Promise<HumanResourceInterface | null> {
-    orignalObject = {
-      ...orignalObject,
+    // Un autosave ne doit pas renvoyer les champs non modifiés d'une ancienne copie de la fiche.
+    const hr = {
+      ...(orignalObject.id && orignalObject.id > 0 ? { id: orignalObject.id } : orignalObject),
       ...params,
     }
-    return await this.updateRemoteHR(orignalObject)
+    return await this.updateRemoteHR(hr)
   }
 
   /**
@@ -504,7 +624,7 @@ export class HumanResourceService {
    * @param hr
    * @returns
    */
-  updateRemoteHR(hr: any) {
+  async updateRemoteHR(hr: any) {
     return this.serverService
       .post(`human-resources/update-hr`, {
         hr,
@@ -651,7 +771,7 @@ export class HumanResourceService {
    * @returns
    */
   async onFilterList(
-    backupId: number,
+    workspaceId: number | null,
     date: Date,
     contentieuxIds: number[] | null,
     subContentieuxIds: number[] | null,
@@ -661,7 +781,7 @@ export class HumanResourceService {
   ) {
     return this.serverService
       .post(`human-resources/filter-list`, {
-        backupId,
+        workspaceId,
         date,
         contentieuxIds,
         categoriesIds,
@@ -670,10 +790,10 @@ export class HumanResourceService {
         endPeriodToCheck,
       })
       .then((data) => {
-        if (this.lastBackupId !== backupId) {
+        if (this.lastBackupId !== workspaceId) {
           this.tmpComponentIdsCanBeView = []
           this.componentIdsCanBeView.next([])
-          this.lastBackupId = backupId
+          this.lastBackupId = workspaceId
         }
         return data.data
       })
@@ -736,6 +856,24 @@ export class HumanResourceService {
   }
 
   /**
+   * ETPT pris en compte dans les totaux du panorama et du ventilateur.
+   * Sur une juridiction, c'est la part ventilée sur ce lieu.
+   * Sur un arrondissement, c'est l'ETPT entier.
+   */
+  etptDisplayed(hr: { etp?: number | null; hasIndisponibility?: number | null; currentActivities?: RHActivityInterface[]; backupId?: number | null }) {
+    let realETP = (hr.etp || 0) - (hr.hasIndisponibility as number)
+    if (realETP < 0 || isNaN(realETP)) realETP = 0
+
+    const backupId = this.backupIdS()
+    if (backupId == null || backupId <= 0) return realETP
+
+    const arrondissement = this.contentieuxReferentielArrondissement.getValue()
+    const referentiel = arrondissement.length ? arrondissement : this.contentieuxReferentiel.getValue()
+    const scale = etptScale(hr.currentActivities, backupId, hr.backupId, contentieuxChildToParent(referentiel))
+    return realETP * scale
+  }
+
+  /**
    * Calculate sub categories
    */
   calculateSubCategories(list: HumanResourceInterface[] = []) {
@@ -754,10 +892,7 @@ export class HumanResourceService {
       },
     }
     list.map((h: any) => {
-      let realETP = (h.etp || 0) - h.hasIndisponibility
-      if (realETP < 0 || isNaN(realETP)) {
-        realETP = 0
-      }
+      const realETP = this.etptDisplayed(h)
       if (h.fonction) {
         switch (h.fonction.position) {
           case 'Titulaire':
@@ -793,5 +928,31 @@ export class HumanResourceService {
         situationId,
       })
       .then((response) => response.data)
+  }
+
+  /**
+   * Une juridiction (id positif) est autorisée si elle est dans la liste de l'utilisateur.
+   * Un arrondissement (id négatif) l'est seulement avec un accès complet au groupe.
+   */
+  private isWorkspaceAllowed(id: number, backups: BackupInterface[]): boolean {
+    if (!Number.isFinite(id) || id === 0) {
+      return false
+    }
+
+    if (id > 0) {
+      return backups.some((backup) => backup.id === id)
+    }
+
+    return this.juridictionGroups().some((group) => group.id === id * -1 && !!group.fullAccess)
+  }
+
+  onSelectBackupOrGroup(backupIdOrGroupId: number | null) {
+    if (backupIdOrGroupId === null || backupIdOrGroupId < 0) {
+      this.hrBackup.next(null)
+      return
+    }
+
+    const bk: BackupInterface | undefined = this.backups.getValue().find((b) => b.id === backupIdOrGroupId)
+    this.hrBackup.next(bk || null)
   }
 }

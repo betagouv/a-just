@@ -8,7 +8,7 @@ module.exports = function (datas) {
   let current_hr = null
 
   const normalizeActivities = (activities) => activities
-    .map(({ id, updated_at, ...activity }) => activity)
+    .map(({ percent, contentieux }) => ({ percent, contentieux }))
     .sort((left, right) => left.contentieux.id - right.contentieux.id)
 
   describe('Change User data test', () => {
@@ -74,6 +74,26 @@ module.exports = function (datas) {
       assert.strictEqual(firstName, tmp_firstName)
       assert.strictEqual(lastName, tmp_lastName)
       assert.strictEqual(matricule, tmp_matricule)
+      assert.strictEqual(current_hr.dateStart, hr.dateStart.toISOString())
+    })
+
+    it('Save arrival date without resubmitting identity fields', async () => {
+      const previousHr = current_hr
+      const dateStart = new Date(previousHr.dateStart)
+      dateStart.setDate(dateStart.getDate() - 1)
+
+      const response = await onUpdateHrApi({
+        userToken: datas.adminToken,
+        hr: { id: hrId, dateStart },
+        backupId: previousHr.backupId,
+      })
+
+      assert.strictEqual(response.status, 200)
+      current_hr = response.data.data
+      assert.strictEqual(current_hr.dateStart, dateStart.toISOString())
+      assert.strictEqual(current_hr.firstName, previousHr.firstName)
+      assert.strictEqual(current_hr.lastName, previousHr.lastName)
+      assert.strictEqual(current_hr.matricule, previousHr.matricule)
     })
 
     /**
@@ -161,6 +181,8 @@ module.exports = function (datas) {
         backupId: hr.backupId,
       })
 
+      assert.strictEqual(response.status, 200, JSON.stringify(response.data))
+
       const tmp_activities = normalizeActivities(response.data.data.situations[0].activities)
       const tmp_category = response.data.data.situations[0].category
       const tmp_dateStart = normalizeDate(new Date(response.data.data.situations[0].dateStart))
@@ -171,12 +193,11 @@ module.exports = function (datas) {
       hrSituationId.push(response.data.data.situations[0].id)
       current_hr = response.data.data
 
-      assert.strictEqual(response.status, 200)
-      assert.deepEqual(expectedActivities, tmp_activities)
-      assert.deepEqual(category, tmp_category)
-      assert.deepEqual(dateStart, tmp_dateStart)
-      assert.strictEqual(etp, tmp_etp)
-      assert.deepEqual(fonction, tmp_fonction)
+      assert.deepEqual(tmp_activities, expectedActivities)
+      assert.deepEqual(tmp_category, category)
+      assert.deepEqual(tmp_dateStart, dateStart)
+      assert.strictEqual(tmp_etp, etp)
+      assert.deepEqual(tmp_fonction, fonction)
     })
 
     /**
@@ -228,9 +249,13 @@ module.exports = function (datas) {
         backupId: hr.backupId,
       })
 
+      assert.strictEqual(response.status, 200, JSON.stringify(response.data))
+      assert.strictEqual(response.data.data.situations.length, 2)
+
       const newSituation = response.data.data.situations.find((situation) => (
         normalizeDate(new Date(situation.dateStart)).getTime() === dateStart.getTime()
       ))
+      assert.isDefined(newSituation, 'The response must include the newly added situation')
 
       const tmp_activities = normalizeActivities(newSituation.activities)
       const tmp_category = newSituation.category
@@ -241,14 +266,11 @@ module.exports = function (datas) {
 
       hrSituationId.push(newSituation.id)
       current_hr = response.data.data
-      assert.strictEqual(response.status, 200)
-      assert.strictEqual(response.data.data.situations.length, 2)
-      assert.isDefined(newSituation)
-      assert.sameDeepMembers(expectedActivities, tmp_activities)
-      assert.deepEqual(category, tmp_category)
-      assert.deepEqual(dateStart, tmp_dateStart)
-      assert.strictEqual(etp, tmp_etp)
-      assert.deepEqual(fonction, tmp_fonction)
+      assert.sameDeepMembers(tmp_activities, expectedActivities)
+      assert.deepEqual(tmp_category, category)
+      assert.deepEqual(tmp_dateStart, dateStart)
+      assert.strictEqual(tmp_etp, etp)
+      assert.deepEqual(tmp_fonction, fonction)
     })
 
     /**
@@ -299,6 +321,24 @@ module.exports = function (datas) {
       assert.deepEqual(dateStop, tmp_dateStop);
       assert.deepEqual(contentieux, tmp_contentieux);
       assert.strictEqual(percent, tmp_percent);
+    })
+
+    it('Keep arrival date, situations and unavailabilities when autosaving matricule', async () => {
+      const previousHr = current_hr
+      const response = await onUpdateHrApi({
+        userToken: datas.adminToken,
+        hr: { id: hrId, matricule: '654321' },
+        backupId: previousHr.backupId,
+      })
+
+      assert.strictEqual(response.status, 200)
+      current_hr = response.data.data
+      assert.strictEqual(current_hr.matricule, '654321')
+      assert.strictEqual(current_hr.dateStart, previousHr.dateStart)
+      assert.strictEqual(current_hr.firstName, previousHr.firstName)
+      assert.strictEqual(current_hr.lastName, previousHr.lastName)
+      assert.deepEqual(current_hr.situations, previousHr.situations)
+      assert.deepEqual(current_hr.indisponibilities, previousHr.indisponibilities)
     })
 
     /**
@@ -412,24 +452,44 @@ module.exports = function (datas) {
      * Ajout d'une date de départ à l'agent
      */
     it('Add an End Date to newly created agent', async () => {
+      const previousHr = current_hr
       let dateEnd = new Date(current_hr.dateStart)
       dateEnd.setDate(dateEnd.getDate() + 20)
 
       const hr = {
-        ...current_hr,
+        id: hrId,
         dateEnd,
       }
 
       const response = await onUpdateHrApi({
         userToken: datas.adminToken,
         hr: hr,
-        backupId: hr.backupId,
+        backupId: previousHr.backupId,
       })
       const responseDateEnd = new Date(response.data.data.dateEnd)
 
       current_hr = response.data.data
       assert.strictEqual(response.status, 200)
       assert.deepEqual(responseDateEnd, dateEnd)
+      assert.strictEqual(current_hr.dateStart, previousHr.dateStart)
+      assert.deepEqual(current_hr.situations, previousHr.situations)
+      assert.deepEqual(current_hr.indisponibilities, previousHr.indisponibilities)
+    })
+
+    it('Clear departure date explicitly without clearing arrival date', async () => {
+      const previousHr = current_hr
+      const response = await onUpdateHrApi({
+        userToken: datas.adminToken,
+        hr: { id: hrId, dateEnd: null },
+        backupId: previousHr.backupId,
+      })
+
+      assert.strictEqual(response.status, 200)
+      current_hr = response.data.data
+      assert.isNull(current_hr.dateEnd)
+      assert.strictEqual(current_hr.dateStart, previousHr.dateStart)
+      assert.deepEqual(current_hr.situations, previousHr.situations)
+      assert.deepEqual(current_hr.indisponibilities, previousHr.indisponibilities)
     })
 
     /**

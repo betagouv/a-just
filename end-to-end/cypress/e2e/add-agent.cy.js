@@ -9,8 +9,45 @@ const toInputDate = (d) =>
     "0"
   )}${d.getFullYear()}`;
 
+const toMaskedDate = (date) =>
+  toInputDate(date).replace(/^(\d{2})(\d{2})(\d{4})$/, "$1/$2/$3");
+
+const expectSavedDate = (value, expectedDate, label) => {
+  expect(value, label).to.be.a("string").and.not.be.empty;
+  expect(toInputDate(new Date(value)), label).to.eq(toInputDate(expectedDate));
+};
+
+/**
+ * L'autosave de l'identité (nom, prénom, matricule) poste aussi sur update-hr,
+ * souvent sans la date qui vient d'être saisie. On ignore ces requêtes-là.
+ */
+const waitForSubmittedDate = (alias, field, expectedDate, label, deadline = Date.now() + 60000) => {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    throw new Error(`${label}: timed out waiting for ${field}`);
+  }
+
+  return cy.wait(alias, { timeout: remaining }).then((interception) => {
+    const value = interception.request?.body?.hr?.[field];
+    if (typeof value !== "string" || !value) {
+      return waitForSubmittedDate(alias, field, expectedDate, label, deadline);
+    }
+
+    expect(interception.response?.statusCode).to.eq(200);
+    expectSavedDate(value, expectedDate, label);
+    return interception;
+  });
+};
+
 describe("Ajout d'un agent", () => {
+  let arrivalDate;
+  let leavingDate;
+
   before(() => {
+    leavingDate = new Date();
+    arrivalDate = new Date(leavingDate);
+    arrivalDate.setMonth(arrivalDate.getMonth() - 3);
+
     cy.login();
     cy.visit("/ventilations");
   });
@@ -46,28 +83,46 @@ describe("Ajout d'un agent", () => {
   });
 
   it("Select incoming date", () => {
-    const now = new Date();
-    const date = new Date(now.setMonth(now.getMonth() - 3));
+    cy.intercept("POST", "**/human-resources/update-hr").as("saveArrivalDate");
 
-    cy.get(".dates")
+    cy.get("cover-profil-details .dates")
       .find("aj-date-select")
       .first()
       .find("input.manual-input")
       .clear()
-      .type(toInputDate(date))
+      .type(toInputDate(arrivalDate))
+      .should("have.value", toMaskedDate(arrivalDate))
       .blur();
+
+    waitForSubmittedDate("@saveArrivalDate", "dateStart", arrivalDate, "submitted arrival date").then(
+      ({ response }) => {
+        expectSavedDate(response.body.data.dateStart, arrivalDate, "saved arrival date");
+      }
+    );
+    cy.get("cover-profil-details .dates aj-date-select")
+      .first()
+      .find("input.manual-input")
+      .should("not.have.value", "");
   });
 
   it("Select leaving date", () => {
-    const date = new Date();
+    cy.intercept("POST", "**/human-resources/update-hr").as("saveLeavingDate");
 
-    cy.get(".dates")
+    cy.get("cover-profil-details .dates")
       .find("aj-date-select")
       .eq(1)
       .find("input.manual-input")
       .clear()
-      .type(toInputDate(date))
+      .type(toInputDate(leavingDate))
+      .should("have.value", toMaskedDate(leavingDate))
       .blur();
+
+    waitForSubmittedDate("@saveLeavingDate", "dateEnd", leavingDate, "submitted leaving date").then(
+      ({ response }) => {
+        expectSavedDate(response.body.data.dateEnd, leavingDate, "saved leaving date");
+        expectSavedDate(response.body.data.dateStart, arrivalDate, "retained arrival date");
+      }
+    );
   });
 
   it("Select Catégorie", () => {
@@ -75,7 +130,9 @@ describe("Ajout d'un agent", () => {
       .get(".admin-element")
       .first()
       .within(() => {
-        cy.get("select").select("Magistrat");
+        cy.get("aj-autocomplete input").click().clear().type("Magistrat");
+        cy.contains(".aj-autocomplete-panel .juridiction-item", "Magistrat").click();
+        cy.get("aj-autocomplete input").should("have.value", "Magistrat");
       });
   });
 
@@ -84,7 +141,9 @@ describe("Ajout d'un agent", () => {
       .get(".admin-element")
       .eq(1)
       .within(() => {
-        cy.get("select").select("JUGE");
+        cy.get("aj-autocomplete input").click().clear().type("JUGE");
+        cy.contains(".aj-autocomplete-panel .juridiction-item", /^JUGE$/).click();
+        cy.get("aj-autocomplete input").should("have.value", "JUGE");
       });
   });
 
@@ -127,58 +186,72 @@ describe("Ajout d'un agent", () => {
 
   it("Add activities", () => {
     cy.window().then((win) => {
-      cy.stub(win, "prompt").callsFake((message) => {
-        expect(message).to.equal("Nouveau pourcentage ?");
-        return "25";
-      });
+      cy.stub(win, "prompt")
+        .callsFake((message) => {
+          expect(message).to.equal("Nouveau pourcentage ?");
+          return "25";
+        })
+        .as("activityPercentage");
     });
 
-    const integers = [];
-    let randInt = Math.floor(Math.random() * 11);
-    cy.get("panel-activities");
+    // Only grouped jurisdictions have an Arrondissement overview to leave.
+    cy.get("add-ventilation .activities-panel").should("exist");
+    cy.get("add-ventilation").then(($form) => {
+      if ($form.find(".arrondissement-header-container").length) {
+        cy.get(
+          'add-ventilation .arrondissement-header[data-backup-id]:not([data-backup-id=""])'
+        )
+          .first()
+          .click()
+          .should("have.class", "selected");
+      }
+    });
 
     for (let i = 0; i < 4; i++) {
-      while (integers.includes(randInt))
-        randInt = Math.floor(Math.random() * 11);
-      integers.push(randInt);
-
-      let pos = integers[integers.length - 1];
-
-      cy.get(".activities-panel").within(() => {
-        cy.get(".sub-item").eq(pos).click();
-      });
-      cy.get(".sub-panel-activites")
-        .get(".group-sub-item")
-        .within(() => {
-          cy.get(".sub-item").eq(0).click();
-        });
+      cy.get("add-ventilation .activities-panel > .sub-item")
+        .eq(i)
+        .find("progression-bar .background-bar")
+        .click();
+      cy.get(
+        "add-ventilation .sub-panel-activites .group-sub-item progression-bar .background-bar"
+      )
+        .first()
+        .click();
     }
+
+    cy.get("@activityPercentage").should("have.callCount", 4);
+    cy.get("add-ventilation panel-activities > .progress-bar")
+      .invoke("text")
+      .should("match", /:\s*100\s*%/);
   });
 
   it("Check if we can add a start date to the situation", () => {
-    const now = new Date();
-    const date = new Date(now.setMonth(now.getMonth() - 3));
-
     cy.get(".bottom-container")
       .find(".date-start .date-start-content aj-date-select")
       .find("input.manual-input")
       .clear()
-      .type(toInputDate(date))
+      .type(toInputDate(arrivalDate))
+      .should("have.value", toMaskedDate(arrivalDate))
       .blur();
   });
 
   it("Checking that we can add unavailabilities", () => {
-    const startDate = new Date();
-    const endDate = new Date();
+    const reason = "Congé maladie ordinaire";
+    const startDate = new Date(leavingDate);
+    const endDate = new Date(leavingDate);
 
     startDate.setMonth(startDate.getMonth() - 1);
+
+    cy.intercept("POST", "**/human-resources/update-hr").as("saveUnavailability");
 
     cy.get(".bottom-container")
       .find(".indisponibilities .indispo-header button")
       .click();
 
     cy.get("aj-popup").within(() => {
-      cy.get("select").select("Congé maladie ordinaire");
+      cy.get("#indisponibility-reason").should("not.have.value", "").click().clear().type("maladie");
+      cy.contains(".aj-autocomplete-panel .juridiction-item", reason).click();
+      cy.get("#indisponibility-reason").should("have.value", reason);
 
       cy.get("aj-date-select")
         .first()
@@ -198,18 +271,43 @@ describe("Ajout d'un agent", () => {
 
       cy.get(".actions button").contains("Enregistrer").click();
     });
+
+    cy.wait("@saveUnavailability", { timeout: 60000 }).then(({ response }) => {
+      expect(response.statusCode).to.eq(200);
+      expect(response.body.data.indisponibilities[0].contentieux.label).to.eq(reason);
+      expectSavedDate(response.body.data.dateStart, arrivalDate, "retained arrival date");
+    });
+    cy.get("aj-popup .popup").should("not.exist");
+    cy.get("aj-big-loader").should("not.exist");
   });
 
   it("Register new agent and his activities", () => {
-    cy.get(".sticky-action-footer").within(() => {
-      cy.get("button").eq(1).click();
+    cy.intercept("POST", "**/human-resources/update-hr").as("saveAgent");
+    cy.intercept("GET", "**/human-resources/read-hr/*").as("reloadAgent");
+
+    cy.get("cover-profil-details .dates aj-date-select")
+      .first()
+      .find("input.manual-input")
+      .should("not.have.value", "");
+
+    cy.contains(".sticky-action-footer button", /^\s*Enregistrer\s*$/).click();
+
+    cy.wait("@saveAgent", { timeout: 60000 }).then(({ request, response }) => {
+      expect(response.statusCode).to.eq(200);
+      expectSavedDate(response.body.data.dateStart, arrivalDate, "retained arrival date");
+      expect(request.body.hr.situations).to.be.an("array").and.not.be.empty;
     });
+    cy.wait("@reloadAgent", { timeout: 60000 })
+      .then(({ response }) => {
+        expect(response.statusCode).to.eq(200);
+        expectSavedDate(response.body.data.dateStart, arrivalDate, "reloaded arrival date");
+      });
+    cy.get(".sticky-action-footer").should("not.exist");
+    cy.get("aj-popup .popup").should("not.exist");
   });
 
-  it("Check 'return' buton works", () => {
-    cy.get(".first-row").within(() => {
-      //cy.get('#backButton')
-      cy.get("aj-back-button").click();
-    });
+  it("Check 'return' button works", () => {
+    cy.contains(".first-row aj-back-button a", /^\s*Retour\s*$/).click();
+    cy.location("pathname").should("eq", "/ventilations");
   });
 });

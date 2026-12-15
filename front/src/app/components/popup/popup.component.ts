@@ -1,5 +1,15 @@
 import { CommonModule } from '@angular/common'
-import { Component, Input, Output, EventEmitter, HostBinding, TemplateRef } from '@angular/core'
+import {
+  Component,
+  Input,
+  Output,
+  EventEmitter,
+  HostBinding,
+  TemplateRef,
+  OnInit,
+  OnDestroy,
+} from '@angular/core'
+import { DocumentScrollLockService } from '../../services/document-scroll-lock/document-scroll-lock.service'
 
 /**
  * Interface des boutons d'actions de la popup
@@ -45,7 +55,11 @@ export interface ActionsInterface {
     '(document:keydown.escape)': 'handleEscape()',
   },
 })
-export class PopupComponent {
+export class PopupComponent implements OnInit, OnDestroy {
+  private scrollLockAcquired = false
+
+  constructor(private documentScrollLock: DocumentScrollLockService) {}
+
   /**
    * Class css qui donne une rendu mobile au besoin
    */
@@ -54,8 +68,9 @@ export class PopupComponent {
    * setter du changement de visibilité du contenu
    */
   @Input()
-  set visible(d) {
+  set visible(d: boolean) {
     this._visible = d
+    this.syncScrollLock(d)
   }
   /**
    * getter du changement de visibilité du contenu
@@ -108,10 +123,27 @@ export class PopupComponent {
    */
   selectedOptions = 0
 
-  /**
-   * Constructeur
-   */
-  constructor() {}
+  ngOnInit(): void {
+    this.syncScrollLock(this.visible)
+  }
+
+  ngOnDestroy(): void {
+    this.syncScrollLock(false)
+  }
+
+  private syncScrollLock(visible: boolean): void {
+    if (visible === this.scrollLockAcquired) {
+      return
+    }
+
+    this.scrollLockAcquired = visible
+    if (visible) {
+      this.documentScrollLock.acquire()
+      return
+    }
+
+    this.documentScrollLock.release()
+  }
 
   /**
    * Saisie d'une action

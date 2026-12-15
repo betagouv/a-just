@@ -36,7 +36,7 @@ import { getNbDay, humanDate, today } from '../utils/date'
 import { comparePasswords, cryptPassword } from '../utils/password/password'
 import { differenceInMinutes } from 'date-fns'
 import { Op } from 'sequelize'
-import { groupBy } from 'lodash'
+import { groupBy, uniq } from 'lodash'
 
 /**
  * Table des utilisateurs
@@ -257,11 +257,41 @@ export default (sequelizeInstance, Model) => {
       raw: true,
     })
 
+    // Récupération des ids des utilisateurs
+    const ids = list.map((item) => item.id)
+
+    // Récupération des accès des utilisateurs
+    const allAccess = await Model.models.UsersAccess.findAll({
+      attributes: ['user_id', 'access_id'],
+      where: { user_id: { [Op.in]: ids } },
+      raw: true,
+    })
+
+    // Récupération des ventilations des utilisateurs
+    const allVentilations = await Model.models.UserVentilations.findAll({
+      attributes: ['id', 'user_id', 'hr_backup_id'],
+      where: {
+        user_id: { [Op.in]: ids },
+      },
+      include: [
+        {
+          attributes: ['id', 'label'],
+          model: Model.models.HRBackups,
+        },
+      ],
+      raw: true,
+    })
+
     for (let i = 0; i < list.length; i++) {
-      list[i].access = await Model.models.UsersAccess.getUserAccess(list[i].id)
+      list[i].access = allAccess.filter((item) => item.user_id === list[i].id).map((item) => item.access_id)
       list[i].accessName = list[i].access.map((a) => accessToString(a)).join(', ')
       list[i].roleName = roleToString(list[i].role)
-      list[i].ventilations = await Model.models.UserVentilations.getUserVentilations(list[i].id)
+      list[i].ventilations = allVentilations.filter((item) => item.user_id === list[i].id).map((item) => {
+        return {
+          id: item['HRBackup.id'],
+          label: item['HRBackup.label'],
+        }
+      })
     }
 
     return list
@@ -458,36 +488,58 @@ export default (sequelizeInstance, Model) => {
   }
 
   Model.hasAdminAccessToJuridiction = async (userId, juridictionId) => {
-    const user = await Model.findOne({
-      where: {
-        id: userId,
-      },
-      raw: true,
-    })
-
-    if (user) {
-      const localAdminIds = user.local_admin_ids || []
-      return localAdminIds.includes(juridictionId)
+    const localAdminIds = await Model.getUserAdminLocal(userId)
+    if (!juridictionId || !localAdminIds.length) {
+      return false
     }
 
-    return false
+    if (juridictionId > 0 && localAdminIds.includes(juridictionId)) {
+      return true
+    }
+
+    // Admin d'au moins une juridiction du groupe : admin de tout l'arrondissement,
+    // y compris quand l'identifiant est celui de l'arrondissement (négatif).
+    const sameGroupBackups = await Model.models.HRBackups.getBackupsInSameGroup(juridictionId)
+    return sameGroupBackups.some((backup) => localAdminIds.includes(backup.id))
   }
 
-  Model.getUsersJuridictions = async (juridicitonId) => {
+  Model.getUsersJuridictions = async (backupIds, ownerId) => {
+    if (!Array.isArray(backupIds)) {
+      backupIds = [backupIds]
+    }
+
+    const where = {
+    }
+    if (ownerId) {
+      where[Op.or] = [
+        {
+          id: ownerId,
+        },
+        {
+          role: null
+        },
+      ]
+    } else {
+      where.role = null
+    }
+
     const users = await Model.findAll({
       attributes: ['id', 'email', ['first_name', 'firstName'], ['last_name', 'lastName'], 'role', ['referentiel_ids', 'referentielIds']],
       include: [{
         required: true,
         model: Model.models.UserVentilations,
         where: {
-          hr_backup_id: juridicitonId,
+          hr_backup_id: { [Op.in]: backupIds },
         },
       }, {
         model: Model.models.UsersAccess,
       }],
-      where: {
-        role: null
-      },
+      where,
+      raw: true,
+    })
+
+    const ventilationsIds = await Model.models.UserVentilations.findAll({
+      attributes: ['user_id', 'hr_backup_id'],
       raw: true,
     })
 
@@ -498,11 +550,12 @@ export default (sequelizeInstance, Model) => {
       lastName: user.lastName,
       role: user.role,
       referentielIds: user.referentielIds,
-      access: users.filter((u) => u.id === user.id).map((u) => u['UsersAccesses.access_id']),
+      access: uniq(users.filter((u) => u.id === user.id && u['UsersAccesses.access_id']).map((u) => u['UsersAccesses.access_id'])),
+      backupIds: uniq(ventilationsIds.filter((v) => v.user_id === user.id).map((v) => v.hr_backup_id)),
     }))
   }
 
-  Model.updateUserOfJuridictionsByLocalAdmin = async (ownerId, { userId, juridictionId, access, referentielIds }) => {
+  Model.updateUserOfJuridictionsByLocalAdmin = async (ownerId, { userId, juridictionId, access, referentielIds, backupIds }) => {
     const user = await Model.findOne({
       where: {
         id: userId,
@@ -514,13 +567,31 @@ export default (sequelizeInstance, Model) => {
     }
 
     const ownerHasAdminAccess = await Model.hasAdminAccessToJuridiction(ownerId, juridictionId)
-    const userHasAccess = await Model.models.HRBackups.haveAccess(juridictionId, userId)
+    const userHasAccess = (await Model.models.HRBackups.haveAccess(juridictionId, userId)).length > 0
     if (ownerHasAdminAccess && userHasAccess) {
+      let ventilations = (await Model.models.UserVentilations.getUserVentilations(userId)).map((ventilation) => ventilation.id)
+
+      // on recupére le groupe de la juridiction
+      const group = await Model.models.Groups.getGroupsByBackupId(juridictionId, ownerId)
+      const options = {}
+
+      if (group && group.backups.length) {
+        const groupBackupIds = group.backups.map((backup) => backup.id)
+        const allowedBackupIds = (backupIds || []).filter((id) => groupBackupIds.includes(id))
+        const unAllowedBackupIds = groupBackupIds.filter((id) => !backupIds.includes(id))
+
+        ventilations = ventilations.filter((ventilation) => !unAllowedBackupIds.includes(ventilation))
+        ventilations = [...ventilations, ...allowedBackupIds]
+
+        options.ventilations = uniq(ventilations)
+      }
+
       await Model.models.Logs.addLog(UPDATE_USER_JURIDICTION, ownerId, { userId, juridictionId, access, referentielIds })
       await Model.updateAccount({
         userId,
         access,
         referentielIds,
+        ...options,
       })
     }
   }

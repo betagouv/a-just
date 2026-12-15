@@ -1,3 +1,5 @@
+import { ReferentielVisibility } from '../constants/referentiels';
+
 export enum ValueQualityEnum {
   ptional = 'facultatif',
   good = 'good',
@@ -9,6 +11,8 @@ export interface ContentieuReferentielInterface {
   id: number;
   label: string;
   childrens?: ContentieuReferentielInterface[];
+  /** Inclure le sous-contentieux dans les totaux et la complétion des données d'activité. */
+  compter?: boolean | null;
   totalAffected?: number;
   percent?: number;
   selected?: boolean;
@@ -25,4 +29,9 @@ export interface ContentieuReferentielInterface {
   valueQualityStock?: ValueQualityEnum | null;
   helpUrl?: string | null;
   onlyToHrBackup: number[] | null;
+  /**
+   * Contextes dans lesquels le contentieux est visible.
+   * everywhere = partout. Tableau vide = masqué partout.
+   */
+  visibleIn?: ReferentielVisibility[] | null;
 }

@@ -1,4 +1,7 @@
 @use '../../../styles/utils.scss' as utils;
+@use '../../../styles/animations.scss' as animations;
+@use '../../../styles/shadows.scss' as shadows;
+
 
 .display-none {
     display: none !important;
@@ -219,7 +222,7 @@
 
             border: solid 1px utils.$colors-primary;
             background-color: transparent;
-            transition: all 0.2s ease-in-out;
+            transition: all animations.$duration-normal animations.$ease-default;
 
             &:hover {
                 background-color: utils.$colors-hoverLightColor;
@@ -239,7 +242,7 @@
             margin: 0 0 0 8px;
             padding: 8px 16px;
             background-color: utils.$colors-primary;
-            transition: all 0.2s ease-in-out;
+            transition: all animations.$duration-normal animations.$ease-default;
 
             &:hover {
                 background-color: utils.$colors-cblue;
@@ -353,7 +356,7 @@
                 cursor: pointer;
                 border: 1px solid utils.$colors-borderSimulator;
                 background-color: utils.$colors-textCategoryAll;
-                transition: all 0.2s ease-in-out;
+                transition: all animations.$duration-normal animations.$ease-default;
 
                 &:hover {
                     background-color: utils.$colors-hoverLightColor;
@@ -510,7 +513,7 @@
         height: 40px;
         padding: 8px 24px;
         border: solid 1px utils.$colors-primary;
-        transition: all 0.2s ease-in-out;
+        transition: all animations.$duration-normal animations.$ease-default;
 
         &:hover {
             background-color: utils.$colors-hoverLightColor;
@@ -532,7 +535,7 @@
                 opacity: 1 !important;
                 cursor: pointer !important;
                 pointer-events: initial !important;
-                transition: all 0.2s ease-in-out;
+                transition: all animations.$duration-normal animations.$ease-default;
 
                 &:hover {
                     background-color: utils.$colors-cblue;
@@ -641,7 +644,7 @@
     }
 
     .logger {
-        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+        box-shadow: shadows.$box-shadow-default;
         display: block;
 
         font-weight: bold;
@@ -989,7 +992,7 @@
             align-items: center;
             justify-content: center;
             border: solid 1px transparent;
-            transition: all 0.2s ease-in-out;
+            transition: all animations.$duration-normal animations.$ease-default;
 
             &:first-child {
                 margin-right: 12px;
@@ -1023,7 +1026,7 @@
             padding: 8px 16px;
             color: utils.$colors-dataNotSettedIsSetBg;
             border: solid 1px utils.$colors-dataNotSettedIsSetBg;
-            transition: all 0.2s ease-in-out;
+            transition: all animations.$duration-normal animations.$ease-default;
 
             &:hover {
                 background-color: utils.$colors-hoverLightColor;
@@ -1038,7 +1041,7 @@
             margin: 0 0 0 8px;
             padding: 8px 16px;
             background-color: utils.$colors-primary;
-            transition: all 0.2s ease-in-out;
+            transition: all animations.$duration-normal animations.$ease-default;
 
             &:hover {
                 background-color: utils.$colors-cblue;
@@ -1256,7 +1259,7 @@
                 border-top-right-radius: 0px;
                 background-color: transparent;
                 padding-bottom: 5px;
-                transition: all 0.2s ease-in-out;
+                transition: all animations.$duration-normal animations.$ease-default;
 
                 &:hover {
                     background-color: utils.$colors-bgBlueTag;
@@ -1425,7 +1428,7 @@
             color: utils.$colors-textCategoryAll;
             opacity: 1;
             margin-top: 30px;
-            transition: all 0.2s ease-in-out;
+            transition: all animations.$duration-normal animations.$ease-default;
 
             &:hover {
                 background-color: utils.$colors-cblue;

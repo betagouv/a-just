@@ -1,6 +1,7 @@
 import { Op } from 'sequelize'
 import { USER_ROLE_ADMIN, USER_ROLE_SUPER_ADMIN, USER_ROLE_TEAM } from '../constants/roles'
-import { orderBy } from 'lodash'
+import { EXCLUDED_TJ_TYPES } from '../constants/juridiction-type'
+import { groupBy, orderBy } from 'lodash'
 import { isTj } from '../utils/ca'
 
 /**
@@ -14,34 +15,69 @@ export default (sequelizeInstance, Model) => {
    * @returns
    */
   Model.list = async (userId) => {
-    const listAll = await Model.findAll({
-      attributes: ['id', 'label', ['updated_at', 'date'], 'jirs', 'stat_exclusion'],
+    const userVentilations = await Model.models.UserVentilations.findAll({
+      attributes: ['id'],
+      where: {
+        user_id: userId,
+      },
       include: [
         {
           attributes: ['id'],
-          model: Model.models.UserVentilations,
-          where: {
-            user_id: userId,
-          },
+          model: Model.models.HRBackups,
+          required: true,
+          include: [
+            {
+              attributes: ['id', 'enabled', 'type'],
+              model: Model.models.TJ,
+              required: false,
+            }
+          ]
+        }
+      ],
+      raw: true,
+    })
+
+    const backupsWithoutTpi = userVentilations.filter((item) => !EXCLUDED_TJ_TYPES.includes(item['HRBackup.TJ.type']))
+
+    const listAll = await Model.findAll({
+      attributes: ['id', 'label', ['updated_at', 'date'], 'jirs', 'stat_exclusion', 'group_id_rank'],
+      where: {
+        id: {
+          [Op.in]: backupsWithoutTpi
+            .filter((item) => item['HRBackup.TJ.id'] == null || item['HRBackup.TJ.enabled'])
+            .map((item) => item['HRBackup.id']),
+        },
+      },
+      include: [
+        {
+          attributes: ['id', 'label'],
+          model: Model.models.Groups,
         },
       ],
       order: [['label', 'asc']],
       raw: true,
     })
-    const list = []
 
-    for (let i = 0; i < listAll.length; i++) {
-      if (await Model.models.TJ.isVisible(listAll[i].label)) {
-        list.push({
-          id: listAll[i].id,
-          label: listAll[i].label,
-          date: listAll[i].date,
-          jirs: listAll[i].jirs,
-          stat_exclusion: listAll[i].stat_exclusion,
+    const list = []
+    const groups = groupBy(listAll, 'id')
+    for (const [key, value] of Object.entries(groups)) {
+      list.push({
+        id: +key,
+        label: value[0].label,
+        date: value[0].date,
+        jirs: value[0].jirs,
+        stat_exclusion: value[0].stat_exclusion,
+        groupIdRank: value[0].group_id_rank,
+        groups: value.filter((item) => item['Group.id'] !== null).map((item) =>
+        ({
+          id: item['Group.id'],
+          label: item['Group.label'],
         })
-      }
+        ),
+      })
     }
-    return list
+
+    return orderBy(list, 'label')
   }
 
   /**
@@ -298,18 +334,38 @@ export default (sequelizeInstance, Model) => {
     const listAll = await Model.findAll({
       attributes: ['id', 'label', ['created_at', 'date']],
       order: [['label', 'asc']],
+      include: [
+        {
+          attributes: [],
+          model: Model.models.HRBackupsGroupsIds,
+          include: [
+            {
+              required: true,
+              attributes: ['label'],
+              model: Model.models.HRBackupsGroups,
+            },
+          ],
+        },
+      ],
       raw: true,
     })
+
     const list = []
-    for (let i = 0; i < listAll.length; i++) {
+    const groups = groupBy(listAll, 'id')
+    for (const [key, value] of Object.entries(groups)) {
       list.push({
-        id: listAll[i].id,
-        label: listAll[i].label,
-        date: listAll[i].date,
-        groups: await Model.models.HRBackupsGroupsIds.getGroupsByBackupId(listAll[i].id),
+        id: +key,
+        label: value[0].label,
+        date: value[0].date,
+        groups: value.filter((item) => item['HRBackupsGroupsId.HRBackupsGroup.id'] !== null).map((item) =>
+        ({
+          id: item['HRBackupsGroupsId.HRBackupsGroup.id'],
+          label: item['HRBackupsGroupsId.HRBackupsGroup.label'],
+        })
+        ),
       })
     }
-    return list
+    return orderBy(list, 'label')
   }
 
   /**
@@ -319,33 +375,121 @@ export default (sequelizeInstance, Model) => {
    * @returns
    */
   Model.haveAccess = async (id, userId) => {
-    const backup = await Model.findOne({
-      where: {
-        id,
-      },
-      attributes: ['id', 'label'],
-      include: [
-        {
+    // si id > 0, c'est un backup id
+    // si id < 0, c'est un group id
+    if (id > 0) {
+      const backup = await Model.findOne({
+        where: {
+          id,
+        },
+        attributes: ['id', 'label'],
+        include: [
+          {
+            attributes: ['id'],
+            model: Model.models.UserVentilations,
+            required: true,
+            where: {
+              user_id: userId,
+            },
+          },
+          {
+            attributes: ['id', 'enabled'],
+            model: Model.models.TJ,
+            required: false,
+          }
+        ],
+        raw: true,
+      })
+
+      if (!backup || (backup['TJ.id'] != null && !backup['TJ.enabled'])) {
+        return false
+      }
+
+      return [id]
+    } else if (id < 0) {
+      const backup = await Model.models.HRBackups.findOne({
+        attributes: ['id'],
+        include: [{
           attributes: ['id'],
           model: Model.models.UserVentilations,
           required: true,
           where: {
             user_id: userId,
           },
+        }],
+        where: {
+          group_id: id * -1,
         },
-        {
-          attributes: ['id'],
-          model: Model.models.TJ,
-          required: true,
-          where: {
-            enabled: true,
-          },
-        }
+        raw: true,
+      })
+
+      if (!backup) {
+        return []
+      }
+
+      return (await Model.models.HRBackups.findAll({
+        attributes: ['id'],
+        where: {
+          group_id: id * -1,
+        },
+        raw: true,
+      })).map((item) => item.id)
+    }
+
+    return []
+  }
+
+  /**
+   * Juridictions du même groupe que la juridiction sélectionnée.
+   * Sans groupe, retourne uniquement la juridiction sélectionnée.
+   * Un identifiant négatif désigne l'arrondissement (id du groupe).
+   * Les CPH et TPI sont exclus, comme dans les listes de groupes.
+   * @param {*} backupId
+   * @returns {Promise<{id: number, label: string}[]>}
+   */
+  Model.getBackupsInSameGroup = async (backupId) => {
+    let groupId = null
+
+    if (backupId < 0) {
+      groupId = backupId * -1
+    } else {
+      const backup = await Model.findOne({
+        attributes: ['id', 'label', 'group_id'],
+        where: { id: backupId },
+        raw: true,
+      })
+
+      if (!backup) {
+        return []
+      }
+
+      if (!backup.group_id) {
+        return [{ id: backup.id, label: backup.label }]
+      }
+
+      groupId = backup.group_id
+    }
+
+    const backups = await Model.findAll({
+      attributes: ['id', 'label'],
+      include: [{
+        attributes: ['type'],
+        model: Model.models.TJ,
+        required: false,
+      }],
+      where: {
+        group_id: groupId,
+      },
+      order: [
+        ['group_id_rank', 'ASC'],
+        ['label', 'ASC'],
       ],
       raw: true,
     })
 
-    return backup ? true : false
+    return backups
+      .filter((item) => !EXCLUDED_TJ_TYPES.includes(item['TJ.type']))
+      .map((item) => ({ id: item.id, label: item.label }))
   }
 
   /**
@@ -393,6 +537,7 @@ export default (sequelizeInstance, Model) => {
    * @returns
    */
   Model.findByLabel = async (juridictionName) => {
+    // TODO REMOVE, passer par le backup_id
     const find = await Model.findOne({
       attributes: ['id'],
       where: {

@@ -1,4 +1,21 @@
-import { Component, ElementRef, EventEmitter, HostBinding, inject, Input, OnDestroy, Output, TemplateRef, ViewChild, AfterViewInit } from '@angular/core'
+import {
+  AfterViewInit,
+  ApplicationRef,
+  Component,
+  NgZone,
+  computed,
+  effect,
+  ElementRef,
+  EventEmitter,
+  HostBinding,
+  inject,
+  Input,
+  OnDestroy,
+  Output,
+  signal,
+  TemplateRef,
+  ViewChild,
+} from '@angular/core'
 import * as Sentry from '@sentry/browser'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import html2canvas from 'html2canvas'
@@ -12,6 +29,7 @@ import { MainClass } from '../../libs/main-class'
 import { DocumentationInterface } from '../../interfaces/documentation'
 import { DateSelectorinterface } from '../../interfaces/date'
 import { BackupInterface } from '../../interfaces/backup'
+import { JuridictionGroupInterface } from '../../interfaces/juridictions.interface'
 import {
   CALCULATE_DOWNLOAD_URL,
   DATA_GITBOOK,
@@ -30,7 +48,8 @@ import { AppService } from '../../services/app/app.service'
 import { ServerService } from '../../services/http-server/server.service'
 import { ActivitiesService } from '../../services/activities/activities.service'
 import { UserInterface } from '../../interfaces/user-interface'
-import { addHTML } from '../../utils/js-pdf'
+import { addHTML, PDF_LAYOUT_SCALE, pdfCaptureScale } from '../../utils/js-pdf'
+import { waitForViewReady } from '../../utils/wait-for-view-ready'
 import { downloadFile } from '../../utils/system'
 import { MatIconModule } from '@angular/material/icon'
 import { CommonModule } from '@angular/common'
@@ -50,6 +69,7 @@ import { TourButtonComponent } from '../tour-button/tour-button.component'
 import { IntroJSStep, TourService } from '../../services/tour/tour.service'
 import { PopinFeedbackComponent } from './popin-feedback/popin-feedback.component'
 import { FeedbackService } from '../../services/feedback/feedback.service'
+import { arrondissementLabel as formatArrondissementLabel, formatGroupLabel as formatArrondissementName } from '../../utils/arrondissement'
 
 /**
  * Interface de génération d'un commentaire
@@ -120,6 +140,8 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
   referentielService = inject(ReferentielService)
   feedbackService = inject(FeedbackService)
   tourService = inject(TourService)
+  appRef = inject(ApplicationRef)
+  ngZone = inject(NgZone)
 
   /**
    * DOM qui pointe sur le conteneur
@@ -260,7 +282,7 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
   /**
    * Menu de gauche
    */
-  menu: { label: string; path: string }[] = []
+  menu = signal<{ label: string; path: string }[]>([])
   /**
    * Answer of question
    */
@@ -302,11 +324,15 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
    */
   constructor() {
     super()
+
+    effect(() => {
+      this.userService.userS()
+      this.updateMenu()
+    })
+
     this.appService.appLoading.next(true)
     this.watch(
       this.userService.user.subscribe((u) => {
-        this.updateMenu(u)
-
         if (u) {
           if (!this.feedbackAutoPopupChecked) {
             this.feedbackAutoPopupChecked = true
@@ -386,8 +412,8 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
    * Mise à jour du menu qui affiche les pages accéssibles
    * @param user
    */
-  updateMenu(user: UserInterface | null) {
-    this.menu = user ? this.userService.getAllUserPageUrl(user) : []
+  updateMenu() {
+    this.menu.set(this.userService.getAllUserPageUrl())
   }
 
   /**
@@ -400,11 +426,51 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
   }
 
   /**
-   * Changement de la juridiction
+   * Format de l'arrondissement en fonction du nom
+   * d'
+   * de
+   * du
+   */
+  formatGroupLabel(group: { label?: string } | null | undefined) {
+    return formatArrondissementName(group)
+  }
+
+  /**
+   * Identifiant de workspace d'un arrondissement (négatif pour le distinguer d'une juridiction)
+   */
+  groupWorkspaceId(group: JuridictionGroupInterface) {
+    return -(group.id || 0)
+  }
+
+  /**
+   * Nom de l'arrondissement, sans le préfixe "Arrondissement"
+   */
+  arrondissementName(group: JuridictionGroupInterface | null | undefined) {
+    return this.formatGroupLabel(group)
+  }
+
+  /**
+   * Intitulé d'un arrondissement dans le menu : "Arrondissement" + nom
+   */
+  arrondissementLabel(group: JuridictionGroupInterface | null | undefined) {
+    return formatArrondissementLabel(group, this.userService.isTJ())
+  }
+
+  /**
+   * Changement de la juridiction.
+   * Le ventilateur et la fiche agent restent sur leur URL, rechargés avec la nouvelle juridiction.
+   * Les autres pages reviennent au panorama.
    * @param id
    */
   onChangeHRBackup(id: number) {
     this.humanResourceService.backupId.next(id)
+    const path = this.router.url.split(/[?#]/)[0]
+    if (path === '/ventilations' || path.startsWith('/resource-humaine/')) {
+      // L'effet qui écrit le backup dans le localStorage n'a pas encore tourné : on le pose avant le rechargement.
+      localStorage.setItem('backupId', String(id))
+      window.location.reload()
+      return
+    }
     this.router.navigate(['/panorama'])
   }
 
@@ -468,96 +534,110 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
         text: "Le téléchargement va démarrer : cette opération peut, selon votre ordinateur, prendre plusieurs secondes. Merci de patienter jusqu'à l'ouverture de votre fenêtre de téléchargement.",
       })
 
-    setTimeout(() => {
-      html2canvas(element, {
-        scale: 1.5,
-      }).then(async (canvas) => {
-        var width = canvas.width
-        var height = canvas.height
-        var doc
+    const resolveExport = this.exportAsPdfPromiseResolve
 
-        if (comment) {
-          const mainHtmlContainer = document.createElement('div')
-          mainHtmlContainer.style.position = 'absolute'
-          mainHtmlContainer.style.left = '200%'
-          mainHtmlContainer.style.width = '400px'
+    try {
+      await waitForViewReady(this.appRef, this.ngZone)
 
-          const htmlContainer = document.createElement('div')
-          htmlContainer.style.position = 'relative'
-          htmlContainer.style.padding = '16px 32px 32px 32px'
+      const bounds = element.getBoundingClientRect()
+      const cssWidth = Math.max(1, bounds.width)
+      const cssHeight = Math.max(1, element.scrollHeight, bounds.height)
+      const scale = pdfCaptureScale(cssWidth, cssHeight)
 
-          const logo = document.createElement('img')
-          logo.src = '/assets/icons/logos/white-192x192.png'
-          logo.style.width = '50px'
-          logo.style.height = '50px'
-          logo.style.position = 'absolute'
-          logo.style.top = '20px'
-          logo.style.left = '30px'
-
-          const title = document.createElement('p')
-          title.style.fontSize = '18px'
-          title.style.textAlign = 'left'
-          title.style.fontFamily = 'Helvetica'
-          title.style.marginTop = '64px'
-          title.style.fontWeight = 'bold'
-          title.innerHTML = exportName || ''
-
-          const pCom = document.createElement('p')
-          pCom.style.marginTop = '32px'
-          pCom.style.fontSize = '14px'
-          pCom.style.textAlign = 'left'
-          pCom.style.fontFamily = 'Helvetica'
-          pCom.innerHTML = 'Commentaire :'
-
-          const commentDom = document.createElement('p')
-          commentDom.style.fontSize = '10px'
-          commentDom.style.textAlign = 'left'
-          commentDom.style.fontFamily = 'Helvetica'
-          commentDom.classList.add('p-with-child-Helvetica')
-          comment = comment || ''
-          if (comment.includes('<ol>')) {
-            comment = comment.replace(/<ol>/gm, '<ul>')
-            comment = comment.replace(/<\/ol>/gm, '</ul>')
-            comment = comment.replace(/<span class="ql-ui" contenteditable="false"><\/span>/gm, '')
-            comment = comment.replace(/<li data-list="bullet">/gm, '<li>&nbsp;&nbsp;&nbsp; • ')
-            for (let i = 1; i < 10; i++) {
-              const newCheck = new RegExp(`<li([^>]*)ql-indent-${i}([^>]*)>`, 'gm')
-              const nbspList = '&nbsp;'.repeat(i * 3)
-              comment = comment.replace(newCheck, `<li style="margin-left:${i * 30}px">${nbspList} • `)
-            }
-          }
-          commentDom.innerHTML = comment
-          //console.log('comment', comment);
-
-          htmlContainer.appendChild(logo)
-          htmlContainer.appendChild(title)
-          htmlContainer.appendChild(pCom)
-          htmlContainer.appendChild(commentDom)
-          mainHtmlContainer.appendChild(htmlContainer)
-          document.body.appendChild(mainHtmlContainer)
-
-          const { width: w, height: h } = mainHtmlContainer.getBoundingClientRect()
-          doc = new jsPDF(w > h ? 'l' : 'p', 'px', [w, h + 50], true)
-          await addHTML(doc, htmlContainer)
-          mainHtmlContainer.remove()
-
-          doc.addPage([width / 2, height / 2], width > height ? 'l' : 'p')
-        } else {
-          doc = new jsPDF(width > height ? 'l' : 'p', 'px', [width / 2, height / 2], true)
-        }
-
-        doc.addImage(canvas.toDataURL('image/jpeg', 1), 'JPEG', 0, 0, width / 2, height / 2, '', 'FAST')
-        doc.save(filename)
-
-        this.duringPrint = false
-        document.body.classList.remove('remove-height')
-        document.body.classList.remove('on-print')
-
-        if (this.exportAsPdfPromiseResolve) {
-          this.exportAsPdfPromiseResolve(true)
-        }
+      const canvas = await html2canvas(element, {
+        scale,
+        logging: false,
+        imageTimeout: 1500,
+        ignoreElements: (node) => node.classList?.contains('no-print') === true || node.tagName === 'IFRAME',
       })
-    })
+      const pageWidth = (canvas.width * PDF_LAYOUT_SCALE) / scale / 2
+      const pageHeight = (canvas.height * PDF_LAYOUT_SCALE) / scale / 2
+      var doc
+
+      if (comment) {
+        const mainHtmlContainer = document.createElement('div')
+        mainHtmlContainer.style.position = 'absolute'
+        mainHtmlContainer.style.left = '200%'
+        mainHtmlContainer.style.width = '400px'
+
+        const htmlContainer = document.createElement('div')
+        htmlContainer.style.position = 'relative'
+        htmlContainer.style.padding = '16px 32px 32px 32px'
+
+        const logo = document.createElement('img')
+        logo.src = '/assets/icons/logos/white-192x192.png'
+        logo.style.width = '50px'
+        logo.style.height = '50px'
+        logo.style.position = 'absolute'
+        logo.style.top = '20px'
+        logo.style.left = '30px'
+
+        const title = document.createElement('p')
+        title.style.fontSize = '18px'
+        title.style.textAlign = 'left'
+        title.style.fontFamily = 'Helvetica'
+        title.style.marginTop = '64px'
+        title.style.fontWeight = 'bold'
+        title.innerHTML = exportName || ''
+
+        const pCom = document.createElement('p')
+        pCom.style.marginTop = '32px'
+        pCom.style.fontSize = '14px'
+        pCom.style.textAlign = 'left'
+        pCom.style.fontFamily = 'Helvetica'
+        pCom.innerHTML = 'Commentaire :'
+
+        const commentDom = document.createElement('p')
+        commentDom.style.fontSize = '10px'
+        commentDom.style.textAlign = 'left'
+        commentDom.style.fontFamily = 'Helvetica'
+        commentDom.classList.add('p-with-child-Helvetica')
+        comment = comment || ''
+        if (comment.includes('<ol>')) {
+          comment = comment.replace(/<ol>/gm, '<ul>')
+          comment = comment.replace(/<\/ol>/gm, '</ul>')
+          comment = comment.replace(/<span class="ql-ui" contenteditable="false"><\/span>/gm, '')
+          comment = comment.replace(/<li data-list="bullet">/gm, '<li>&nbsp;&nbsp;&nbsp; • ')
+          for (let i = 1; i < 10; i++) {
+            const newCheck = new RegExp(`<li([^>]*)ql-indent-${i}([^>]*)>`, 'gm')
+            const nbspList = '&nbsp;'.repeat(i * 3)
+            comment = comment.replace(newCheck, `<li style="margin-left:${i * 30}px">${nbspList} • `)
+          }
+        }
+        commentDom.innerHTML = comment
+
+        htmlContainer.appendChild(logo)
+        htmlContainer.appendChild(title)
+        htmlContainer.appendChild(pCom)
+        htmlContainer.appendChild(commentDom)
+        mainHtmlContainer.appendChild(htmlContainer)
+        document.body.appendChild(mainHtmlContainer)
+
+        const { width: w, height: h } = mainHtmlContainer.getBoundingClientRect()
+        doc = new jsPDF(w > h ? 'l' : 'p', 'px', [w, h + 50], true)
+        await addHTML(doc, htmlContainer)
+        mainHtmlContainer.remove()
+
+        doc.addPage([pageWidth, pageHeight], pageWidth > pageHeight ? 'l' : 'p')
+      } else {
+        doc = new jsPDF(pageWidth > pageHeight ? 'l' : 'p', 'px', [pageWidth, pageHeight], true)
+      }
+
+      doc.addImage(canvas.toDataURL('image/jpeg', 0.85), 'JPEG', 0, 0, pageWidth, pageHeight, '', 'FAST')
+      doc.save(filename)
+    } finally {
+      if (!noPopup) {
+        this.appService.alert.next(null)
+      }
+
+      this.duringPrint = false
+      document.body.classList.remove('remove-height')
+      document.body.classList.remove('on-print')
+
+      if (resolveExport) {
+        resolveExport(true)
+      }
+    }
   }
 
   /**
@@ -661,7 +741,7 @@ export class WrapperComponent extends MainClass implements OnDestroy, AfterViewI
    * @param date
    */
   changeMonth(date: Date) {
-    this.activitiesService.activityMonth.next(date)
+    this.activitiesService.activityMonth.set(date)
   }
 
   ngAfterViewInit() {

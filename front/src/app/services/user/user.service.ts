@@ -28,11 +28,11 @@ import {
   USER_ACCESS_WHITE_SIMULATOR_READER,
   USER_ACCESS_REAFFECTATOR_WRITER,
   USER_ACCESS_CALCULATOR_WRITER,
-  USER_ACCESS_AVERAGE_TIME_WRITER,
   USER_ACCESS_ACTIVITIES_WRITER,
   USER_ACCESS_VENTILATIONS_WRITER,
   USER_ACCESS_DASHBOARD_WRITER,
 } from '../../constants/user-access'
+import { JuridictionGroupInterface } from '../../interfaces/juridictions.interface'
 
 /**
  * Service de sauvegarde de l'utilisateur actuel
@@ -62,50 +62,50 @@ export class UserService implements OnInit {
    * User can edit panorama
    */
   canEditPanorama = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user && user.access && user.access.indexOf(USER_ACCESS_DASHBOARD_WRITER) !== -1 ? true : false
   })
   /**
    * User can view simulator
    */
   canViewSimulator = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user && user.access && user.access.indexOf(USER_ACCESS_SIMULATOR_READER) !== -1 ? true : false
   })
   /**
    * User can view white simulator
    */
   canViewWhiteSimulator = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user && user.access && user.access.indexOf(USER_ACCESS_WHITE_SIMULATOR_READER) !== -1 ? true : false
   })
   /**
    * User can view reaffectator
    */
   canViewReaffectator = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user && user.access && user.access.indexOf(USER_ACCESS_REAFFECTATOR_READER) !== -1 ? true : false
   })
   /**
    * User can view cockpit
    */
   canViewRCockpit = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user && user.access && user.access.indexOf(USER_ACCESS_CALCULATOR_READER) !== -1 ? true : false
   })
   /**
    * User can view white simulator
    */
   canViewTempsMoyens = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     //return user && user.access && user.access.indexOf(USER_ACCESS_AVERAGE_TIME_READER) !== -1 ? true : false
-    return user && user.referentielIds === null
+    return user && user.referentielIds === null ? true : false
   })
   /**
    * User can edit simulator
    */
   canEditSimulator = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user && user.access && (user.access.indexOf(USER_ACCESS_SIMULATOR_READER) !== -1 || user.access.indexOf(USER_ACCESS_SIMULATOR_WRITER) !== -1)
       ? true
       : false
@@ -114,7 +114,7 @@ export class UserService implements OnInit {
    * User can edit white simulator
    */
   canEditWhiteSimulator = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user &&
       user.access &&
       (user.access.indexOf(USER_ACCESS_WHITE_SIMULATOR_READER) !== -1 || user.access.indexOf(USER_ACCESS_WHITE_SIMULATOR_WRITER) !== -1)
@@ -125,7 +125,7 @@ export class UserService implements OnInit {
    * User can edit reaffectator
    */
   canEditReaffectator = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user && user.access && (user.access.indexOf(USER_ACCESS_REAFFECTATOR_READER) !== -1 || user.access.indexOf(USER_ACCESS_REAFFECTATOR_WRITER) !== -1)
       ? true
       : false
@@ -134,7 +134,7 @@ export class UserService implements OnInit {
    * User can edit average time
    */
   canEditTempsMoyens = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     //return user && user.access && user.access.indexOf(USER_ACCESS_AVERAGE_TIME_WRITER) !== -1 ? true : false
     return user && user.referentielIds === null
   })
@@ -142,41 +142,83 @@ export class UserService implements OnInit {
    * User can edit activities
    */
   canEditActivities = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user && user.access && user.access.indexOf(USER_ACCESS_ACTIVITIES_WRITER) !== -1 ? true : false
   })
   /**
    * User can edit calculator
    */
   canEditCalculator = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user && user.access && user.access.indexOf(USER_ACCESS_CALCULATOR_WRITER) !== -1 ? true : false
   })
   /**
    * User can edit HR
    */
   canEditHR = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user && user.access && user.access.indexOf(USER_ACCESS_VENTILATIONS_WRITER) !== -1 ? true : false
   })
   /**
    * User can view all referentiel
    */
   canViewCompleteReferentiel = computed(() => {
-    const user = this.user.getValue()
+    const user = this.userS()
     return user && user.referentielIds === null ? true : false
   })
   /**
-   * User is local admin
+   * Can view Ventilations
+   */
+  canViewPanorama = computed(() => {
+    const user = this.userS()
+    return user && user.access && user.access.indexOf(USER_ACCESS_DASHBOARD_READER) !== -1 ? true : false
+  })
+  /**
+   * Can view Ventilations
+   */
+  canViewVentilation = computed(() => {
+    const user = this.userS()
+    return user && user.access && user.access.indexOf(USER_ACCESS_VENTILATIONS_READER) !== -1 ? true : false
+  })
+  /**
+   * Can view Activites
+   */
+  canViewActivities = computed(() => {
+    const user = this.userS()
+    return user && user.access && user.access.indexOf(USER_ACCESS_ACTIVITIES_READER) !== -1 ? true : false
+  })
+  /**
+   * Can view Temps moyens
+   */
+  canViewAverageTime = computed(() => {
+    const user = this.userS()
+    return user && user.access && user.access.indexOf(USER_ACCESS_AVERAGE_TIME_READER) !== -1 ? true : false
+  })
+  /**
+   * Admin local du backup affiché.
+   * Sur un arrondissement, ou sur un backup qui en fait partie, le rôle vaut
+   * pour tout le groupe dès qu'il est admin d'au moins une juridiction.
    */
   isLocalAdmin = computed(() => {
-    const backup = this.humanResourceService.hrBackupS()
-    return !!backup?.isAdminLocal
+    const group = this.humanResourceService.juridictionGroupSelected()
+    if (group?.backups?.length) {
+      return group.backups.some((backup) => !!backup.isAdminLocal)
+    }
+
+    return !!this.humanResourceService.hrBackupS()?.isAdminLocal
   })
   /**
    * Interface front TJ ou CA
    */
   interfaceType: number | null = null
+  /**
+   * Identifiant de l'utilisateur pour lequel les données générales ont été chargées
+   */
+  private initDatasUserId: number | null = null
+  /**
+   * Chargement des données générales en cours ou déjà effectué
+   */
+  private initDatasPromise: Promise<void> | null = null
 
   constructor() {
     this.user.subscribe((s) => {
@@ -312,7 +354,7 @@ export class UserService implements OnInit {
    * API Identification de qui est l'utilisateur connecté
    * @returns
    */
-  me() {
+  async me() {
     return this.serverService.getWithoutError('users/me').then((data) => data.data || null)
   }
 
@@ -321,7 +363,7 @@ export class UserService implements OnInit {
    * @param params
    * @returns
    */
-  register(params = {}): Promise<any> {
+  async register(params = {}): Promise<any> {
     return this.serverService.post('users/create-account', params).then((data) => {
       this.serverService.setToken(data.token)
       return data
@@ -333,7 +375,7 @@ export class UserService implements OnInit {
    * @param params
    * @returns
    */
-  forgotPassword(params = {}): Promise<any> {
+  async forgotPassword(params = {}): Promise<any> {
     return this.serverService.post('users/forgot-password', params).then((data) => data.data || null)
   }
 
@@ -342,7 +384,7 @@ export class UserService implements OnInit {
    * @param params
    * @returns
    */
-  forgotPasswordTest(params = {}): Promise<any> {
+  async forgotPasswordTest(params = {}): Promise<any> {
     return this.serverService.post('users/forgot-password-test', params).then((data) => data.data || null)
   }
 
@@ -351,7 +393,7 @@ export class UserService implements OnInit {
    * @param params
    * @returns
    */
-  changePassword(params = {}): Promise<any> {
+  async changePassword(params = {}): Promise<any> {
     return this.serverService.post('users/change-password', params).then((data) => data.data || null)
   }
 
@@ -359,8 +401,10 @@ export class UserService implements OnInit {
    * API Logout avec suppression du token coté serveur
    * @returns
    */
-  logout() {
+  async logout() {
     return this.serverService.get('auths/logout').then(() => {
+      this.initDatasUserId = null
+      this.initDatasPromise = null
       this.user.next(null)
       this.serverService.removeToken()
       window.location.href = '/'
@@ -371,31 +415,70 @@ export class UserService implements OnInit {
    * API demande des informations générale
    * @returns
    */
-  getInitDatas() {
+  async getInitDatas() {
     return this.serverService.get('users/get-user-datas').then((data) => data.data || null)
+  }
+
+  /**
+   * API demande des groupes de juridictions et des juridictions sans groupe
+   * @returns
+   */
+  async getUserGroups() {
+    return this.serverService.get('users/get-user-groups').then((data) => data.data || null)
   }
 
   /**
    * Traitement des informations générales comme les catégories, fonctions, juridictions dispo et référentiel
    */
-  async initDatas() {
-    return this.getInitDatas().then((result) => {
-      this.humanResourceService.categoriesFilterListIds = result.categories.map((c: HRCategoryInterface) => c.id)
-      this.humanResourceService.fonctions.next(result.fonctions)
-      this.humanResourceService.categories.next(result.categories)
-      this.humanResourceService.backups.next(
-        result.backups.map((b: BackupInterface) => ({
-          ...b,
-          date: new Date(b.date),
-        })),
-      )
+  async initDatas(force: boolean = false) {
+    const userId = this.user.getValue()?.id ?? null
 
-      // if no backup we need onboarding
-      if (result.backups.length === 0) {
-        this.serverService.removeToken() // logout user without access
-        this.router.navigate(['/' + NEED_BOOKING_PAGE])
-      }
-    })
+    if (!force && this.initDatasPromise && this.initDatasUserId === userId) {
+      return this.initDatasPromise
+    }
+
+    this.initDatasUserId = userId
+    this.initDatasPromise = Promise.all([this.getInitDatas(), this.getUserGroups().catch(() => null)])
+      .then(([result, groupsResult]) => {
+        this.humanResourceService.categoriesFilterListIds = result.categories.map((c: HRCategoryInterface) => c.id)
+        this.humanResourceService.fonctions.next(result.fonctions)
+        this.humanResourceService.categories.next(result.categories)
+        this.humanResourceService.juridictionGroups.set(
+          (groupsResult?.groups || []).map((group: JuridictionGroupInterface) => ({
+            ...group,
+            backups: (group.backups || []).map(this.formatBackupDate),
+          })),
+        )
+        this.humanResourceService.backupsWithoutGroup.set((groupsResult?.backupsWithoutGroup || []).map(this.formatBackupDate))
+        // les groupes sont alimentés avant les juridictions car les écrans réagissent à `backups`
+        this.humanResourceService.backups.next(result.backups.map(this.formatBackupDate))
+
+        // if no backup we need onboarding
+        if (result.backups.length === 0) {
+          this.serverService.removeToken() // logout user without access
+          this.router.navigate(['/' + NEED_BOOKING_PAGE])
+        }
+      })
+      .catch((err) => {
+        // un échec ne doit pas empêcher un nouveau chargement
+        this.initDatasPromise = null
+        this.initDatasUserId = null
+        throw err
+      })
+
+    return this.initDatasPromise
+  }
+
+  /**
+   * Transforme la date d'une juridiction en objet date
+   * @param backup
+   * @returns
+   */
+  private formatBackupDate(backup: BackupInterface): BackupInterface {
+    return {
+      ...backup,
+      date: new Date(backup.date || new Date()),
+    }
   }
 
   /**
@@ -403,7 +486,8 @@ export class UserService implements OnInit {
    */
   getUserPageUrl(user: UserInterface) {
     if (user) {
-      const allPages = this.getAllUserPageUrl(user)
+      this.user.next(user)
+      const allPages = this.getAllUserPageUrl()
       if (allPages) {
         return `/${allPages[0].path}`
       }
@@ -413,78 +497,40 @@ export class UserService implements OnInit {
   }
 
   /**
-   * Can view Ventilations
-   */
-  canViewPanorama(user: UserInterface | null = null) {
-    user = user || this.user.getValue()
-    return user && user.access && user.access.indexOf(USER_ACCESS_DASHBOARD_READER) !== -1 ? true : false
-  }
-
-  /**
-   * Can view Ventilations
-   */
-  canViewVentilation(user: UserInterface | null = null) {
-    user = user || this.user.getValue()
-    return user && user.access && user.access.indexOf(USER_ACCESS_VENTILATIONS_READER) !== -1 ? true : false
-  }
-
-  /**
-   * Can view Activites
-   */
-  canViewActivities(user: UserInterface | null = null) {
-    user = user || this.user.getValue()
-    return user && user.access && user.access.indexOf(USER_ACCESS_ACTIVITIES_READER) !== -1 ? true : false
-  }
-
-  /**
-   * Can view Activites
-   */
-  canViewAverageTime(user: UserInterface | null = null) {
-    user = user || this.user.getValue()
-    return user && user.access && user.access.indexOf(USER_ACCESS_AVERAGE_TIME_READER) !== -1 ? true : false
-  }
-
-  /**
    * Retourne la liste des toutes les pages qu'un utilisateur à accès
    */
-  getAllUserPageUrl(user: UserInterface) {
+  getAllUserPageUrl() {
     const menu = []
 
-    if (this.canViewPanorama(user)) {
+    if (this.canViewPanorama()) {
       menu.push({
         label: 'Panorama',
         path: 'panorama',
       })
     }
 
-    if (user && user.access && user.access.indexOf(USER_ACCESS_CALCULATOR_READER) !== -1) {
+    if (this.canViewRCockpit()) {
       menu.push({
         label: 'Cockpit',
         path: 'cockpit',
       })
     }
 
-    if (
-      user &&
-      user.access &&
-      (user.access.indexOf(USER_ACCESS_SIMULATOR_READER) !== -1 ||
-        user.access.indexOf(USER_ACCESS_WHITE_SIMULATOR_READER) !== -1 ||
-        user.access.indexOf(USER_ACCESS_REAFFECTATOR_READER) !== -1)
-    ) {
+    if (this.canViewSimulator() || this.canViewWhiteSimulator() || this.canViewReaffectator()) {
       menu.push({
         label: 'Simulateurs',
         path: 'simulateur',
       })
     }
 
-    if (this.canViewVentilation(user)) {
+    if (this.canViewVentilation()) {
       menu.push({
         label: 'Ventilateur',
         path: 'ventilations',
       })
     }
 
-    if (this.canViewActivities(user)) {
+    if (this.canViewActivities()) {
       menu.push({
         label: "Données d'activité",
         path: 'donnees-d-activite',
@@ -520,18 +566,29 @@ export class UserService implements OnInit {
    * API demande les utilisateurs de la juridiction
    * @returns
    */
-  async getUsersJuridictions(): Promise<UserInterface[]> {
+  async getUsersJuridictions(): Promise<{ users: UserInterface[]; group: JuridictionGroupInterface | null }> {
     const data = await this.serverService.post('users/get-users-juridictions', {
       juridictionId: this.humanResourceService.backupId.getValue(),
     })
-    return data.data.users || []
+    return data.data || { users: [], group: null }
   }
 
-  async updatePersonByLocalAdmin({ userId, access, referentielIds }: { userId: number; access: number[]; referentielIds: number[] }) {
+  async updatePersonByLocalAdmin({
+    userId,
+    access,
+    referentielIds,
+    backupIds,
+  }: {
+    userId: number
+    access: number[]
+    referentielIds: number[]
+    backupIds: number[]
+  }) {
     await this.serverService.put('users/update-user-of-juridictions-by-local-admin', {
       userId,
       access,
       referentielIds,
+      backupIds,
       juridictionId: this.humanResourceService.backupId.getValue(),
     })
   }

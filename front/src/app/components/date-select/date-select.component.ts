@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, Output, EventEmitter, HostBinding, ViewChild } from '@angular/core'
+import { Component, Input, OnChanges, Output, EventEmitter, HostBinding, ViewChild, SimpleChanges } from '@angular/core'
 import { MatCalendarCellClassFunction, MatDatepickerModule } from '@angular/material/datepicker'
 import { MatDatepicker } from '@angular/material/datepicker'
 import { MainClass } from '../../libs/main-class'
@@ -114,9 +114,14 @@ export class DateSelectComponent extends MainClass implements OnChanges {
   /**
    * Détection en cas de change de date via le père
    */
-  ngOnChanges() {
+  ngOnChanges(changes: SimpleChanges) {
     this.findRealValue()
-    this.findEditValue()
+    // Une borne chargée pendant la saisie ne doit pas effacer le texte en cours.
+    // Un value vide poussé par le parent non plus : la frappe n'est pas encore commitée.
+    const parentClearedDraft = this.manualFocused && !!changes['value'] && !changes['value'].currentValue && !!this.editValue
+    if ((!this.manualFocused || changes['value'] || changes['dateType']) && !parentClearedDraft) {
+      this.findEditValue()
+    }
     this.onReadOnly = this.readOnly
   }
 
@@ -261,15 +266,20 @@ export class DateSelectComponent extends MainClass implements OnChanges {
 
   /**
    * Valide la saisie manuelle (à la perte de focus ou à la validation par "Entrée")
-   * et rebascule sur le label lisible ("Aujourd'hui", "15 juin 2026")
+   * et rebascule sur le label lisible ("Aujourd'hui", "15 juin 2026").
+   * On lit d'abord le texte affiché : le masque peut l'avoir réécrit sans que
+   * `editValue` ait suivi le dernier caractère.
    */
-  onEditBlur() {
-    const date = this.parseEditValue(this.editValue)
+  onEditBlur(input?: HTMLInputElement) {
+    const typed = input?.value?.trim() || ''
+    const date = this.parseEditValue(typed) || this.parseEditValue(this.editValue)
 
     if (date) {
-      this.value = date
-      this.valueChange.emit(this.value)
-    } else if (!this.editValue) {
+      if (!this.isSameCalendarDay(this.value, date)) {
+        this.value = date
+        this.valueChange.emit(this.value)
+      }
+    } else if (!typed && !this.editValue && this.value) {
       this.value = null
       this.valueChange.emit(this.value)
     }
@@ -277,6 +287,28 @@ export class DateSelectComponent extends MainClass implements OnChanges {
     this.findRealValue()
     this.findEditValue()
     this.manualFocused = false
+  }
+
+  /**
+   * Compare deux dates au jour près, sans tenir compte de l'heure.
+   */
+  isSameCalendarDay(left: Date | string | null | undefined, right: Date | string | null | undefined): boolean {
+    const first = this.asCalendarDate(left)
+    const second = this.asCalendarDate(right)
+    if (!first || !second) {
+      return false
+    }
+
+    return first.getFullYear() === second.getFullYear() && first.getMonth() === second.getMonth() && first.getDate() === second.getDate()
+  }
+
+  private asCalendarDate(value: Date | string | null | undefined): Date | null {
+    if (!value) {
+      return null
+    }
+
+    const date = value instanceof Date ? value : new Date(value)
+    return Number.isNaN(date.getTime()) ? null : date
   }
 
   /**
@@ -322,15 +354,14 @@ export class DateSelectComponent extends MainClass implements OnChanges {
       return null
     }
 
-    // Comparaison au jour près : "today" en entrée min/max embarque l'heure
-    // courante, alors que la saisie produit minuit. On normalise pour ne pas
-    // rejeter à tort la date du jour.
-    const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+    // Compare à la précision du sélecteur, sans tenir compte de l'heure ni,
+    // en mode "month", du jour porté par les bornes.
+    const comparableDate = (d: Date) => new Date(d.getFullYear(), d.getMonth(), this.dateType === 'month' ? 1 : d.getDate()).getTime()
 
-    if (this.min && startOfDay(date) < startOfDay(new Date(this.min))) {
+    if (this.min && comparableDate(date) < comparableDate(new Date(this.min))) {
       return null
     }
-    if (this.max && startOfDay(date) > startOfDay(new Date(this.max))) {
+    if (this.max && comparableDate(date) > comparableDate(new Date(this.max))) {
       return null
     }
 
@@ -341,7 +372,7 @@ export class DateSelectComponent extends MainClass implements OnChanges {
    * Ouverture du selecteur de date de material
    */
   onClick() {
-    this.readOnly === false ? this.picker.open() : null
+    this.readOnly === false && this.picker ? this.picker.open() : null
   }
 
   /**

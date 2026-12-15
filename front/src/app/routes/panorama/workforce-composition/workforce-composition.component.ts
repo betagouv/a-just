@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, inject } from '@angular/core'
+import { Component, Input, OnChanges, OnDestroy, effect, inject } from '@angular/core'
 import { HumanResourceSelectedInterface, listFormatedInterface } from '../../workforce/workforce.page'
 import { CommonModule } from '@angular/common'
 import { FormsModule } from '@angular/forms'
@@ -48,7 +48,15 @@ interface cleInterface {
   templateUrl: './workforce-composition.component.html',
   styleUrls: ['./workforce-composition.component.scss'],
 })
-export class WorkforceCompositionComponent extends MainClass implements OnChanges {
+export class WorkforceCompositionComponent extends MainClass implements OnChanges, OnDestroy {
+  /**
+   * Service de la ressource humaine
+   */
+  humanResourceService = inject(HumanResourceService)
+  /**
+   * Service de la connexion au serveur
+   */
+  serverService = inject(ServerService)
   /**
    * Service de l'utilisateur
    */
@@ -57,10 +65,6 @@ export class WorkforceCompositionComponent extends MainClass implements OnChange
    * Filter categories to view
    */
   @Input() categoriesFiltered: number[] | null = null
-  /**
-   * List des categories
-   */
-  @Input() backupId: number | null = null
   /**
    * Liste formatée des RH (passée par le parent)
    */
@@ -85,21 +89,34 @@ export class WorkforceCompositionComponent extends MainClass implements OnChange
   /**
    * Constructor
    */
-  constructor(
-    private humanResourceService: HumanResourceService,
-    private serverService: ServerService,
-  ) {
+  constructor() {
     super()
+
+    effect(() => {
+      const workspace = this.humanResourceService.workspaceSelected()
+      if (workspace) {
+        this.getAllCle()
+      }
+    })
+
+    this.watch(
+      this.humanResourceService.contentieuxReferentielArrondissement.subscribe(() => {
+        if (this.listFormated?.length) this.formatList()
+      }),
+    )
+  }
+
+  /**
+   * Destruction du composant
+   */
+  ngOnDestroy() {
+    this.watcherDestroy()
   }
 
   /**
    * Initialisation des datas au chargement de la page
    */
   ngOnChanges() {
-    if (this.backupId) {
-      this.getAllCle()
-    }
-
     if (this.listFormated && this.listFormated.length > 0) {
       this.formatList()
     }
@@ -115,16 +132,8 @@ export class WorkforceCompositionComponent extends MainClass implements OnChange
       .map((category: any) => {
         const listAgent = category.hr || []
         let etpt = 0
-        listAgent.map((a: any) => {
-          const etp = a.etp
-          const indispo = a.hasIndisponibility
-
-          let etptAgent = etp - indispo
-          if (etptAgent < 0) {
-            etptAgent = 0
-          }
-
-          etpt += etptAgent
+        listAgent.map((agent: any) => {
+          etpt += this.humanResourceService.etptDisplayed(agent)
         })
 
         // Ajout des personnes qui n'ont pas de ventilation

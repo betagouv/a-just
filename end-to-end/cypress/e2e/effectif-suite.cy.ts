@@ -1,6 +1,7 @@
 /// <reference types="cypress" />
 
 import user from "../../fixtures/user.json";
+import { openEffectifDashboard } from "../support/effectif-helpers";
 
 // Suite: Effectif exports for PR and SANDBOX across categories, then compare.
 // Env needed:
@@ -394,15 +395,7 @@ function loginAndOpenDashboard(baseUrl: string) {
     }
   });
   cy.location("pathname", { timeout: 60000 }).should("include", "/panorama");
-  cy.visit(`${baseUrl}/dashboard`);
-  cy.get('h6, [data-cy="backup-name"]', { timeout: 20000 }).should("exist");
-  cy.contains(
-    'h6, [data-cy="backup-name"]',
-    new RegExp(`^${BACKUP_LABEL}$`, "i"),
-    { timeout: 20000 },
-  )
-    .scrollIntoView()
-    .click({ force: true });
+  openEffectifDashboard(baseUrl, BACKUP_LABEL);
 }
 
 function setDatesEffectif(
@@ -881,15 +874,7 @@ describe("Non-regression des calculs de l'extracteur (données d'effectifs)", ()
       const labelSlug = slugifyLabel(cat);
       const prefix = "pr";
       // Refresh/reset page between categories to avoid sticky selection state
-      cy.visit(`${PR}/dashboard`);
-      cy.get('h6, [data-cy="backup-name"]', { timeout: 20000 }).should("exist");
-      cy.contains(
-        'h6, [data-cy="backup-name"]',
-        new RegExp(`^${BACKUP_LABEL}$`, "i"),
-        { timeout: 20000 },
-      )
-        .scrollIntoView()
-        .click({ force: true });
+      openEffectifDashboard(PR, BACKUP_LABEL);
       setDatesEffectif(START, STOP, prefix, labelSlug);
       pickCategoryEffectif(cat, prefix, labelSlug);
       exportAndPersist(PR, START, STOP, cat, prefix, labelSlug);
@@ -903,15 +888,7 @@ describe("Non-regression des calculs de l'extracteur (données d'effectifs)", ()
       const labelSlug = slugifyLabel(cat);
       const prefix = "sandbox";
       // Refresh/reset page between categories to avoid sticky selection state
-      cy.visit(`${SANDBOX}/dashboard`);
-      cy.get('h6, [data-cy="backup-name"]', { timeout: 20000 }).should("exist");
-      cy.contains(
-        'h6, [data-cy="backup-name"]',
-        new RegExp(`^${BACKUP_LABEL}$`, "i"),
-        { timeout: 20000 },
-      )
-        .scrollIntoView()
-        .click({ force: true });
+      openEffectifDashboard(SANDBOX, BACKUP_LABEL);
       setDatesEffectif(START, STOP, prefix, labelSlug);
       pickCategoryEffectif(cat, prefix, labelSlug);
       exportAndPersist(SANDBOX, START, STOP, cat, prefix, labelSlug);

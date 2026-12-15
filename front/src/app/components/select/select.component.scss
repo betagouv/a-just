@@ -1,4 +1,5 @@
 @use "../../styles/utils.scss" as utils;
+@use "../../styles/animations.scss" as animations;
 
 ::ng-deep .mdc-list-item__primary-text {
   font-size: 16px !important;
@@ -16,18 +17,17 @@
   padding: 4px 8px;
   cursor: pointer;
 
-  transition: all 0.2s ease-in-out;
+  transition: all animations.$duration-slow animations.$ease-default;
 
   &:hover {
     background-color: utils.$colors-bgTag;
   }
 
   &.new-fonction {
-    border-color: utils.$colors-borderSelect;
     display: flex;
     height: 32px;
     padding: 0;
-    border: solid 1px utils.$colors-borderSelect;
+    border: solid 1px utils.$colors-lightBorder;
     background-color: utils.$colors-white;
 
     p {
@@ -72,7 +72,7 @@
   &.dark-mode {
     background-color: utils.$colors-darkModeBgMenu;
     border: 1px solid utils.$colors-darkModeBgMenu;
-    transition: all 0.2s ease-in-out;
+    transition: all animations.$duration-slow animations.$ease-default;
 
     &:hover {
       background-color: utils.$colors-darkModeBgHeader;
@@ -122,5 +122,4 @@
   mat-select {
     position: relative;
   }
-
 }

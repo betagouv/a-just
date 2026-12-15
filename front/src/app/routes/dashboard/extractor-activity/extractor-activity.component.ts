@@ -1,5 +1,4 @@
-import { Component } from '@angular/core'
-import * as Sentry from '@sentry/browser'
+import { Component, effect } from '@angular/core'
 import * as FileSaver from 'file-saver'
 import { orderBy } from 'lodash'
 import * as xlsx from 'xlsx'
@@ -12,39 +11,18 @@ import { ActivitiesService } from '../../../services/activities/activities.servi
 import { AppService } from '../../../services/app/app.service'
 import { UserService } from '../../../services/user/user.service'
 import { ReferentielService } from '../../../services/referentiel/referentiel.service'
-import { generalizeTimeZone, getShortMonthString, setTimeToMidDay } from '../../../utils/dates'
+import { arrondissementDocumentLabel } from '../../../utils/arrondissement'
+import { getShortMonthString, setTimeToMidDay, today } from '../../../utils/dates'
 import { MatIconModule } from '@angular/material/icon'
 import { Renderer } from 'xlsx-renderer'
 import { startLatencyScope } from '../../../utils/sentry-latency'
 import { exposeDownloadToCypress } from '../../../utils/test-download'
 
 /**
- * Excel file details
- */
-const EXCEL_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8'
-/**
  * Excel file extension
  */
 const EXCEL_EXTENSION = '.xlsx'
 
-/**
- * Excel file headers
- */
-const headers = [' ', 'Période', 'Entrées logiciel', 'Entrées A-JUSTées', 'Sorties logiciel', 'Sorties A-JUSTées', 'Stock logiciel', 'Stock A-JUSTé']
-
-/**
- * Excel file headers sum
- */
-const headersSum = [
-  ' ',
-  'Période',
-  'Total entrées logiciel',
-  'Total entrées après A-JUSTements',
-  'Total sorties logiciel',
-  'Total sorties après A-JUSTements',
-  'Stock logiciel',
-  'Stock après A-JUSTements',
-]
 @Component({
   selector: 'aj-extractor-activity',
   standalone: true,
@@ -97,6 +75,10 @@ export class ExtractorActivityComponent extends MainClass {
    * Date de début minimum
    */
   minDate: Date | null = null
+  /**
+   *  Titre du sélecteur de date « A compter du » (pour changement dynamique en fonction de la date)
+   */
+  ajDateSelectTitle: string = 'Pour la période du'
 
   /**
    * Constructeur
@@ -116,11 +98,22 @@ export class ExtractorActivityComponent extends MainClass {
   ) {
     super()
 
-    this.activityService.getLastMonthActivities().then((data) => {
-      this.lastDataDate = new Date(data)
+    effect((onCleanup) => {
+      const backupId = this.humanResourceService.backupIdS()
+      this.lastDataDate = null
+      if (!backupId) return
+
+      let active = true
+      onCleanup(() => (active = false))
+      this.activityService.getLastMonthActivities(backupId).then((data) => {
+        if (!active || this.humanResourceService.backupIdS() !== backupId) return
+
+        const date = data ? new Date(data) : null
+        this.lastDataDate = date && !isNaN(date.getTime()) ? this.getMonth(date) : null
+      })
     })
 
-    this.minDate = this.userService.isCa() ? new Date('2022-01-01') : new Date('2021-01-01')
+    this.minDate = new Date(this.userService.isCa() ? 2022 : 2021, 0, 1)
   }
 
   /**
@@ -132,6 +125,13 @@ export class ExtractorActivityComponent extends MainClass {
     if (dateType === 'start') {
       this.excelService.dateStart.next(value)
       this.dateStart = value
+      let todayDate = today(new Date())
+
+      if (this.dateStart?.getTime() === todayDate.getTime()) {
+        this.ajDateSelectTitle = "Pour la période d'"
+      } else {
+        this.ajDateSelectTitle = 'Pour la période du'
+      }
     }
     if (dateType === 'stop') {
       this.excelService.dateStop.next(value)
@@ -241,11 +241,24 @@ export class ExtractorActivityComponent extends MainClass {
   }
 
   /**
+   * Nom du périmètre extrait.
+   * Une juridiction garde son libellé. Un arrondissement devient « Arrondissement du TJ de … ».
+   */
+  getScopeName() {
+    const workspace = this.humanResourceService.workspaceSelected()
+    if (this.humanResourceService.isArrondissement()) {
+      return arrondissementDocumentLabel(workspace, this.userService.isTJ())
+    }
+    return workspace?.label || ''
+  }
+
+  /**
    * Génère le nom du ficher téléchargé
    * @returns
    */
   getExportFileName() {
-    return `Extraction_données_d_activité_${this.humanResourceService.hrBackup.getValue()?.label}_${this.getTotalPeriodeLabel(
+    const scopeName = this.humanResourceService.isArrondissement() ? this.getScopeName().replaceAll(' ', '_') : this.getScopeName()
+    return `Extraction_données_d_activité_${scopeName}_${this.getTotalPeriodeLabel(
       this.dateStart || new Date(),
       this.dateStop || new Date(),
       true,
@@ -276,14 +289,13 @@ export class ExtractorActivityComponent extends MainClass {
     })
     return this.serverService
       .post(`extractor/filter-list-act`, {
-        backupId: this.humanResourceService.backupId.getValue(),
+        backupId: this.humanResourceService.backupIdS(),
         dateStart: setTimeToMidDay(this.dateStart || this.today),
         dateStop: setTimeToMidDay(this.dateStop || this.today),
       })
       .then((data) => {
         this.data = data.data.list
         this.sumTab = data.data.sumTab
-        let monthTabName = ''
 
         this.sumTab = this.sumTab
           .map((act: any) => {
@@ -295,7 +307,7 @@ export class ExtractorActivityComponent extends MainClass {
           )
 
         this.sumTab = this.removeTemporaryProperties(this.sumTab)
-        const viewModel = { sumTab: this.sumTab, data: this.data }
+        const viewModel = { sumTab: this.sumTab, data: this.data || {} }
 
         fetch('/assets/emptyTemplate_.xlsx')
           // 2. Get template as ArrayBuffer.
@@ -307,10 +319,7 @@ export class ExtractorActivityComponent extends MainClass {
           // 4. Prepare workbook and write buffer.
           .then(async (report) => {
             report = await this.getReport(report, viewModel)
-            if (this.sumTab.length === 0) {
-              alert('Une erreur est survenue lors de la génération de votre fichier.')
-              throw 'no values'
-            } else if (viewModel.data && viewModel.data.length > 49) {
+            if (viewModel.data && Object.keys(viewModel.data).length > 49) {
               alert('Vous ne pouvez pas extraire plus de 4 années sur une même extraction.')
               throw 'no values'
             }
@@ -340,13 +349,14 @@ export class ExtractorActivityComponent extends MainClass {
     report = this.setWidthForAllTabs(report, Object.keys(viewModel.data).length + 1)
     report = this.hideEmptyTabs(report, Object.keys(viewModel.data).length + 1)
     report.worksheets[0].name = 'Total sur la période '
-    report = this.setHeaderText(report, 0, 2, ' ' + this.lowercaseFirstLetter(this.sumTab[0]['Période']) || '', true)
+    const periode = this.getTotalPeriodeLabel(this.dateStart || new Date(), this.dateStop || new Date())
+    report = this.setHeaderText(report, 0, 2, ' ' + this.lowercaseFirstLetter(periode), true)
 
     let conditionnalFormating = report.worksheets[0].conditionalFormattings
     let views = report.worksheets[0].views
 
     // FORMAT DATA TABS
-    this.data = Object.keys(this.data).map((key: any, index) => {
+    this.data = Object.keys(this.data || {}).map((key: any, index) => {
       let monthTabName = ''
       this.data[key] = this.data[key]
         .map((act: any) => {
@@ -404,11 +414,11 @@ export class ExtractorActivityComponent extends MainClass {
       'Stock après A-JUSTements',
     ]
 
-    let tabTitle =
-      (sumTab ? '                    ' : '     ') +
-      "Extraction de données d'activité " +
-      (this.userService.isTJ() ? ' du ' : ' de la ') +
-      this.humanResourceService.hrBackup.getValue()?.label
+    const scopeName = this.getScopeName()
+    const scope = this.humanResourceService.isArrondissement()
+      ? `de l'${scopeName}`
+      : (this.userService.isTJ() ? ' du ' : ' de la ') + scopeName
+    let tabTitle = (sumTab ? '                    ' : '     ') + "Extraction de données d'activité " + scope
     report.worksheets[tabIndex].getCell('A1').value = tabTitle + sufix
 
     report.worksheets[tabIndex]._rows[headerIndex - 1].height = 80

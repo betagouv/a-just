@@ -32,10 +32,25 @@ import { ExcelService } from '../../../services/excel/excel.service'
   styleUrls: ['./actual-panel-situation.component.scss'],
 })
 export class ActualPanelSituationComponent extends MainClass implements OnChanges {
+  /**
+   * Service de la ressource humaine
+   */
   humanResourceService = inject(HumanResourceService)
+  /**
+   * Service de l'utilisateur
+   */
   userService = inject(UserService)
+  /**
+   * Service de référentiel
+   */
   referentielService = inject(ReferentielService)
+  /**
+   * Service de serveur
+   */
   serverService = inject(ServerService)
+  /**
+   * Service de Excel
+   */
   excelService = inject(ExcelService)
   /**
    * Fiche courante
@@ -90,10 +105,6 @@ export class ActualPanelSituationComponent extends MainClass implements OnChange
    */
   indisponibility: number = 0
   /**
-   * Temps de travail en text
-   */
-  timeWorked: string = ''
-  /**
    * Liste des activités de la situation
    */
   activities: RHActivityInterface[] = []
@@ -105,6 +116,13 @@ export class ActualPanelSituationComponent extends MainClass implements OnChange
    * Detection d'une destruction de la composante
    */
   isDestroyed: boolean = false
+  /**
+   * Juridiction sélectionnée. Null si aucune ou si un arrondissement est affiché.
+   */
+  get lockedBackupId(): number | null {
+    const backupId = this.humanResourceService.backupIdS()
+    return backupId != null && backupId > 0 ? backupId : null
+  }
 
   /**
    * Constructeur

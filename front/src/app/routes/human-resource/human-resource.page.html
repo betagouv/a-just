@@ -25,7 +25,7 @@
     @if (histories.length !== 0) {
     <div id="first-panel" class="first-panel">
       <div id="top-scroll-anchor" class="anchor"></div>
-      <indispo-profil [indisponibilities]="currentHR?.indisponibilities || []"
+      <indispo-profil [currentHR]="currentHR" [indisponibilities]="currentHR?.indisponibilities || []"
         [indisponibilityError]="indisponibilityError" (onOpenHelpPanel)="openHelpPanel($event)"
         (addIndispiniblity)="onAddIndispiniblity($event)"></indispo-profil>
       <comment-profil id="comment-profil" [currentHR]="currentHR"></comment-profil>
@@ -33,8 +33,10 @@
     }
     @if (currentHR && histories.length && showActuelPanel) {
     <actual-panel-situation [currentHR]="currentHR" [dateStart]="actualHistoryDateStart"
-      [dateStop]="actualHistoryDateStop" [canEdit]="!duringPrint && indexOfTheFuture !== null" [canRemoveSituation]="
-            !duringPrint && indexOfTheFuture !== null && histories[indexOfTheFuture].id !== -1
+      [dateStop]="actualHistoryDateStop" [canEdit]="!duringPrint && indexOfTheFuture !== null &&
+      humanResourceService.canEditAgent(currentHR)" [canRemoveSituation]="
+            !duringPrint && indexOfTheFuture !== null && histories[indexOfTheFuture].id !== -1 &&
+      humanResourceService.canFullyEditAgent(currentHR)
               ? histories[indexOfTheFuture].situationForTheFirstTime
               : false
           " [etp]="indexOfTheFuture !== null ? histories[indexOfTheFuture].etp || 0 : 0"
@@ -47,13 +49,13 @@
     }
     @if (!duringPrint && currentHR && onEditIndex === null) {
     <div class="new-action text-center">
-      @if (userService.canEditHR()) {
+      @if (userService.canEditHR() && humanResourceService.canEditAgent(currentHR)) {
       <button class="fill primary small" (click)="onSelectSituationToEdit()">
         Renseigner une nouvelle situation
       </button>
       }
 
-      @if(userService.canEditHR()){
+      @if(userService.canEditHR() && humanResourceService.canEditAgent(currentHR)){
       <aj-help-button (click)="openHelpPanel('nouvelle-situation')" class="help-icon"
         text="Qu'est-ce que c'est ?"></aj-help-button>
       }
@@ -91,8 +93,9 @@
       <panel-history-ventilation [category]="h.category" [id]="h.id" [fonction]="h.fonction" [etp]="h.etp"
         [indisponibilities]="h.indisponibilities" [activities]="h.activities" [dateStart]="h.dateStart"
         [dateStop]="h.dateStop" [dateEndToJuridiction]="currentHR && currentHR.dateEnd"
-        [canRemoveSituation]="!duringPrint && h.situationForTheFirstTime && h.id !== -1"
-        (editVentilation)="onSelectSituationToEdit(h)" [canEditSituation]="!duringPrint"
+        [canRemoveSituation]="!duringPrint && humanResourceService.canFullyEditAgent(currentHR) && h.situationForTheFirstTime && h.id !== -1"
+        (editVentilation)="onSelectSituationToEdit(h)"
+        [canEditSituation]="!duringPrint && humanResourceService.canEditAgent(currentHR)"
         (addIndispiniblity)="onAddIndispiniblity($event)" (onRemove)="onRemoveSituation(h.id)"
         [forceToShowContentieuxDetail]="duringPrint" [isPast]="false"
         (exportSituation)="onExportSituation(i)"></panel-history-ventilation>
@@ -113,8 +116,9 @@
       <panel-history-ventilation [id]="h.id" [category]="h.category" [fonction]="h.fonction" [etp]="h.etp"
         [indisponibilities]="h.indisponibilities" [activities]="h.activities" [dateStart]="h.dateStart"
         [dateStop]="h.dateStop" [dateEndToJuridiction]="currentHR && currentHR.dateEnd"
-        [canRemoveSituation]="!duringPrint && h.situationForTheFirstTime && h.id !== -1"
-        (editVentilation)="onSelectSituationToEdit(h)" [canEditSituation]="!duringPrint"
+        [canRemoveSituation]="!duringPrint && humanResourceService.canFullyEditAgent(currentHR) && h.situationForTheFirstTime && h.id !== -1"
+        (editVentilation)="onSelectSituationToEdit(h)"
+        [canEditSituation]="!duringPrint && humanResourceService.canEditAgent(currentHR)"
         (addIndispiniblity)="onAddIndispiniblity($event)" (onRemove)="onRemoveSituation(h.id)"
         [forceToShowContentieuxDetail]="duringPrint" [isPast]="true"
         (exportSituation)="onExportSituation(i, historiesOfThePast)"></panel-history-ventilation>
@@ -122,7 +126,8 @@
     </div>
     }
 
-    @if (userService.canEditHR() && currentHR && onEditIndex === null && histories.length === 0) {
+    @if (userService.canEditHR() && humanResourceService.canFullyEditAgent(currentHR) && currentHR && onEditIndex
+    === null && histories.length === 0) {
     <div class="text-center">
       <button class="small outline red strict-border" (click)="onDelete()">Supprimer cette fiche</button>
     </div>
@@ -142,7 +147,7 @@
 </aj-wrapper>
 
 @if (updateIndisponiblity) {
-<aj-popup [actions]="[
+<aj-popup class="overflow-visible" [actions]="[
       { id: 'close', content: 'Annuler' },
       { id: 'modify', content: 'Enregistrer', fill: true },
     ]" [actionsLeft]="[{ id: 'delete', content: 'Supprimer' }]" [closeIcon]="true"
@@ -151,18 +156,10 @@
     ">
   <div class="form">
     <div class="first-bloc">
-      <div class="label-aj">Motif d'indisponibilité</div>
-      <mat-form-field>
-        <select matNativeControl [(ngModel)]="updateIndisponiblity.contentieux.id">
-          @for (category of groupedIndispo | keyvalue; track category) {
-          <optgroup label="{{ category.key }}">
-            @for (item of category.value; track item) {
-            <option [value]="item.id">{{ item.label }}</option>
-            }
-          </optgroup>
-          }
-        </select>
-      </mat-form-field>
+      <label class="label-aj" for="indisponibility-reason">Motif d'indisponibilité</label>
+      <aj-autocomplete [id]="'indisponibility-reason'" [options]="indisponibilityOptions"
+        [value]="updateIndisponiblity.contentieux ? +updateIndisponiblity.contentieux.id : null"
+        (optionChange)="updateIndisponiblity.contentieux = $event"></aj-autocomplete>
     </div>
     <div class="grid-double">
       <aj-date-select title="Date de début" [showToday]="false" [value]="updateIndisponiblity.dateStart"

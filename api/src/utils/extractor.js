@@ -1,4 +1,4 @@
-import { cloneDeep, groupBy, isNumber, last, orderBy, sortBy, sumBy, toUpper } from 'lodash'
+import { cloneDeep, isNumber, orderBy, sortBy, sumBy, toUpper, uniqBy } from 'lodash'
 import { ABSENTEISME_LABELS, CET_LABEL, DELEGATION_TJ, INDISPO_L3 } from '../constants/referentiel'
 import { findSituation, generateHRIndexes } from './human-resource'
 import { getHRVentilation, getHRVentilationOld } from '../utils/calculator'
@@ -17,7 +17,7 @@ import {
   today,
 } from '../utils/date'
 import { fixDecimal } from './number'
-import { fillMissingContentieux } from './referentiel'
+import { fillMissingContentieux, isSpecificContentieux } from './referentiel'
 /**
  * Tri par catégorie et par fonction
  * @param {*} a
@@ -234,7 +234,7 @@ export const getViewModel = async (params) => {
   const tpxlist = [...params.allJuridiction].filter((x) => x.type === 'TPRX').map((x) => x.tprox)
   const cphlist = [...params.allJuridiction].filter((x) => x.type === 'CPH').map((x) => x.tprox)
 
-  let uniqueJur = await sortBy(params.tproxs, 'tprox').map((t) => t.tprox)
+  let uniqueJur = params.tproxs.map((t) => t.tprox)
   const uniqueCity = uniqueJur.map((x) => {
     const [first, rest] = x.split(/\s+(.*)/)
     return rest
@@ -308,6 +308,7 @@ export const getViewModel = async (params) => {
     uniqueJur,
     uniqueJurIndex,
     tProximite,
+    arrondissementExport: params.arrondissementExport ?? null,
     isolatedCPH,
     agregat,
     referentiel: params.referentiels.map((x) => {
@@ -372,27 +373,37 @@ export function buildExcelRef(flatReferentielsList) {
   return excelRef
 }
 
-export const getJuridictionData = async (models, juridictionName) => {
-  const label = (juridictionName.label || '').toUpperCase()
+export const getJuridictionData = async (models, juridictions) => {
+  const list = Array.isArray(juridictions) ? juridictions : [juridictions]
+  const labels = [...new Set(list.map((juridiction) => (typeof juridiction === 'string' ? juridiction : juridiction?.label || '').toUpperCase()).filter(Boolean))]
 
-  let tproxs = (await models.TJ.getByTj(label, {}, { type: 'TPRX' })).map((t) => ({
-    id: t.id,
-    tj: t.tj,
-    tprox: t.tprox,
-  }))
+  const data = await Promise.all(
+    labels.map(async (label) => {
+      let tproxs = (await models.TJ.getByTj(label, {}, { type: 'TPRX' })).map((t) => ({
+        id: t.id,
+        tj: t.tj,
+        tprox: t.tprox,
+      }))
 
-  if (tproxs.length === 0) {
-    tproxs = [{ id: 0, tj: label, tprox: label }]
+      if (tproxs.length === 0) {
+        tproxs = [{ id: 0, tj: label, tprox: label }]
+      }
+
+      const allJuridiction = (await models.TJ.getByTj(label, {}, {})).map((t) => ({
+        id: t.id,
+        tj: t.tj,
+        tprox: t.tprox,
+        type: t.type,
+      }))
+
+      return { tproxs, allJuridiction }
+    }),
+  )
+
+  return {
+    tproxs: uniqBy(data.flatMap((item) => item.tproxs), 'tprox'),
+    allJuridiction: uniqBy(data.flatMap((item) => item.allJuridiction), 'id'),
   }
-
-  const allJuridiction = (await models.TJ.getByTj(label, {}, {})).map((t) => ({
-    id: t.id,
-    tj: t.tj,
-    tprox: t.tprox,
-    type: t.type,
-  }))
-
-  return { tproxs, allJuridiction }
 }
 
 export const formatFunctions = async (functionList) => {
@@ -448,12 +459,242 @@ export const getAndDeleteAbsenteisme = (obj, labels, delegation = false) => {
   else return { refObj: obj, absenteismeDetails: absDetails }
 }
 
-export function fillAgentData(human, pData, etpts, filledReferentiel, flatReferentiel, isJirs, juridictionName) {
+const activityBackupId = (activity, human) => {
+  const id = activity?.backupId ?? activity?.backup?.id
+  if (id == null || id === '') return Number(human.backupId)
+  return Number(id)
+}
+
+const activityContentieuxId = (activity) => {
+  const id = activity?.contentieux?.id ?? activity?.referentielId
+  if (id == null || id === '') return null
+  return Number(id)
+}
+
+/**
+ * Enfant de contentieux → id de son parent de tête.
+ * La saisie enregistre les deux : le total (parent) et chaque ligne (enfant).
+ * @param {Array<{ id: number, childrens?: Array<{ id: number }> }>} referentiels
+ * @returns {Map<number, number>}
+ */
+export function contentieuxChildToParent(referentiels) {
+  const map = new Map()
+  for (const node of referentiels || []) {
+    const parentId = Number(node?.id)
+    if (!parentId) continue
+    for (const child of node.childrens || []) {
+      const childId = Number(child?.id)
+      if (childId) map.set(childId, parentId)
+    }
+  }
+  return map
+}
+
+/**
+ * Part de l'ETP d'une situation pour un lieu (backup), export Excel template4.
+ *
+ * Une situation ventilée en même temps sur deux lieux ne doit pas compter 1 ETPT
+ * sur chacun. Exemple : ETP 1, 60 % sur le lieu 1 et 40 % sur le lieu 2
+ * → 0,6 et 0,4. Un seul lieu dans la situation : l'ETP reste entier.
+ * Aucune ventilation : l'ETP reste entier sur le lieu d'accueil, 0 ailleurs.
+ *
+ * Le ratio porte sur la somme des pourcentages par backup, pas sur le nombre de lieux.
+ * Un sous-contentieux dont le parent est déjà ventilé sur le même lieu n'entre pas
+ * dans cette somme : son temps est déjà dans le pourcentage du parent. Sinon
+ * « Autres » à 10 % et sa ligne de soutien à 10 % font 110 % et ouvrent un écart.
+ * Une ligne sans parent sur ce lieu continue de compter.
+ * Ce ratio ne doit pas être recalculé dans generateStableHRPeriods : le générateur
+ * de périodes est commun au reste de l'application et lit l'ETP déjà réduit.
+ * @param {Map<number, number>} childToParent
+ */
+const situationEtpShare = (situation, backupId, human, childToParent = new Map()) => {
+  const selected = Number(backupId)
+  const contentieuxByBackup = new Map()
+  for (const activity of situation.activities || []) {
+    if (!Number(activity.percent)) continue
+    const id = activityBackupId(activity, human)
+    const contentieuxId = activityContentieuxId(activity)
+    if (!contentieuxByBackup.has(id)) contentieuxByBackup.set(id, new Set())
+    if (contentieuxId) contentieuxByBackup.get(id).add(contentieuxId)
+  }
+
+  const byBackup = new Map()
+  for (const activity of situation.activities || []) {
+    const id = activityBackupId(activity, human)
+    const contentieuxId = activityContentieuxId(activity)
+    const parentId = contentieuxId ? childToParent.get(contentieuxId) : null
+    if (parentId && contentieuxByBackup.get(id)?.has(parentId)) continue
+    byBackup.set(id, (byBackup.get(id) || 0) + (Number(activity.percent) || 0))
+  }
+
+  const localSum = byBackup.get(selected) || 0
+  if (byBackup.size <= 1) {
+    const scale = byBackup.size === 0 ? (Number(human.backupId) === selected ? 1 : 0) : byBackup.has(selected) ? 1 : 0
+    return { scale, localSum, backupCount: byBackup.size }
+  }
+
+  const total = [...byBackup.values()].reduce((sum, value) => sum + value, 0)
+  return { scale: total ? localSum / total : 0, localSum, backupCount: byBackup.size }
+}
+
+/**
+ * Copie d'une situation limitée à un lieu.
+ * Les activités des autres lieux sont retirées, et leur part d'ETP aussi :
+ * la colonne « ETPT sur la période » vient de situation.etp, pas de la somme
+ * des pourcentages. Sans cette réduction, un agent coupé en deux sites sort à 1.
+ *
+ * Les pourcentages restants sont ramenés à 100 % de la part locale, pour que
+ * les colonnes de contentieux pèsent comme avant, mais sur l'ETP déjà réduit.
+ * L'absentéisme n'est pas mis à l'échelle ici : il est soustrait ensuite de cet ETP.
+ */
+const filterSituationsByBackup = (human, backupId, childToParent) => {
+  const selected = Number(backupId)
+  return (human.situations || []).map((situation) => {
+    const { scale, localSum, backupCount } = situationEtpShare(situation, selected, human, childToParent)
+    const activities = (situation.activities || [])
+      .filter((activity) => activityBackupId(activity, human) === selected)
+      .map((activity) => {
+        if (backupCount <= 1 || !localSum) return activity
+        return { ...activity, percent: ((Number(activity.percent) || 0) / localSum) * 100 }
+      })
+
+    return {
+      ...situation,
+      etp: scale === 1 ? situation.etp : (Number(situation.etp) || 0) * scale,
+      activities,
+    }
+  })
+}
+
+/**
+ * Prépare les fiches de l'extracteur d'effectifs (template4, filter-list-new).
+ *
+ * Groupe (plusieurs backupIds) : une ligne par lieu où la fiche est présente
+ * (accueil ou ventilation). Un agent sur deux lieux en même temps apparaît
+ * donc deux fois, chaque ligne avec sa part d'ETPT.
+ * Un seul backupId : une seule ligne, limitée à ce lieu. Ne pas laisser la
+ * fiche entière, sinon l'ETPT du lieu sélectionné reste à 1.
+ *
+ * Le prorata vit uniquement ici (via filterSituationsByBackup), jamais dans
+ * le calcul de périodes. Les index sont construits après : les copies d'une
+ * même fiche ont un indexId distinct (`id:backupId`) pour ne pas fusionner.
+ * @param {Array} hr fiches entières, ventilations de tous les lieux comprises
+ * @param {number[]} backupIds lieux demandés, dans l'ordre d'affichage
+ * @param {Map<number, string>} labelsByBackupId
+ * @param {Map<number, number>} childToParent sous-contentieux → contentieux de tête
+ */
+export function expandHrByBackup(hr, backupIds, labelsByBackupId = new Map(), childToParent = new Map()) {
+  const order = (backupIds || []).map((id) => Number(id))
+  const selected = new Set(order)
+
+  return hr.flatMap((human) => {
+    const touched = new Set()
+    const home = Number(human.backupId)
+    if (selected.has(home)) touched.add(home)
+
+    for (const situation of human.situations || []) {
+      for (const activity of situation.activities || []) {
+        const activityBackup = activityBackupId(activity, human)
+        if (selected.has(activityBackup)) touched.add(activityBackup)
+      }
+    }
+
+    const presentOn = order.filter((id) => touched.has(id))
+    if (presentOn.length <= 1) {
+      const id = presentOn[0] ?? home
+      return [
+        {
+          ...human,
+          backupId: id,
+          juridiction: human.juridiction || labelsByBackupId.get(id) || null,
+          situations: filterSituationsByBackup(human, id, childToParent),
+        },
+      ]
+    }
+
+    return presentOn.map((id) => ({
+      ...human,
+      indexId: `${human.id}:${id}`,
+      backupId: id,
+      juridiction: labelsByBackupId.get(id) || human.juridiction,
+      situations: filterSituationsByBackup(human, id, childToParent),
+    }))
+  })
+}
+
+/**
+ * Découpe les fiches comme l'extracteur d'effectifs : une ligne par lieu,
+ * ETPT au prorata, sous-contentieux non compté deux fois.
+ * @param {*} models
+ * @param {number} backupId lieu ou groupe (négatif) demandé
+ * @param {number[]} backupIds lieux accessibles déjà résolus
+ * @param {Array} hr agents des lieux demandés
+ * @param {Array} ventilatedFromElsewhere agents rattachés ailleurs, ventilés sur ces lieux
+ * @param {Map<number, number>} childToParent
+ * @returns {Promise<{ missing?: 'group'|'juridiction', hr: Array, juridictionName: string, arrondissementName: string, juridictions: Array }>}
+ */
+export async function expandHrForScope(models, backupId, backupIds, hr, ventilatedFromElsewhere, childToParent) {
+  if (Number(backupId) < 0) {
+    const group = await models.Groups.findById(Number(backupId) * -1)
+    if (!group) return { missing: 'group', hr: [], juridictionName: '', arrondissementName: '', juridictions: [] }
+
+    const juridictions = await models.HRBackups.findAll({
+      attributes: ['id', 'label'],
+      where: { id: backupIds },
+      order: [
+        ['group_id_rank', 'ASC'],
+        ['label', 'ASC'],
+      ],
+      raw: true,
+    })
+    const juridictionsByBackupId = new Map(juridictions.map((juridiction) => [Number(juridiction.id), juridiction.label]))
+
+    return {
+      hr: expandHrByBackup(
+        hr.concat(ventilatedFromElsewhere),
+        juridictions.map((juridiction) => juridiction.id),
+        juridictionsByBackupId,
+        childToParent,
+      ),
+      juridictionName: group.label,
+      arrondissementName: group.label,
+      juridictions,
+    }
+  }
+
+  const hrBackup = await models.HRBackups.findById(backupId)
+  if (!hrBackup) return { missing: 'juridiction', hr: [], juridictionName: '', arrondissementName: '', juridictions: [] }
+
+  const juridictionName = typeof hrBackup === 'string' ? hrBackup : hrBackup.label
+  const group = await models.Groups.getGroupsByBackupId(backupId)
+  const selectedBackupId = Number(backupId)
+  const peopleById = new Map()
+  for (const person of hr.concat(ventilatedFromElsewhere)) {
+    const id = Number(person?.id)
+    if (!id || peopleById.has(id)) continue
+    peopleById.set(id, person)
+  }
+
+  return {
+    hr: expandHrByBackup([...peopleById.values()], [selectedBackupId], new Map([[selectedBackupId, juridictionName]]), childToParent).map(
+      (person) => {
+        const homeBackupId = Number(peopleById.get(Number(person.id))?.backupId)
+        if (homeBackupId === selectedBackupId) return person
+        return { ...person, juridiction: juridictionName }
+      },
+    ),
+    juridictionName,
+    arrondissementName: group?.label ?? '',
+    juridictions: [juridictionName],
+  }
+}
+
+export function fillAgentData(human, pData, etpts, filledReferentiel, flatReferentiel, isJirs, juridictionName, arrondissementName) {
   const filledVentilations = mapIdToLabelObject(filledReferentiel, flatReferentiel)
 
   return {
     ['Réf.']: String(human.id),
-    ...(isCa() ? { Juridiction: juridictionName.label } : { Arrondissement: juridictionName.label }),
+    ...(isCa() ? { Juridiction: juridictionName } : { Arrondissement: arrondissementName }),
     Nom: human.lastName,
     Prénom: human.firstName,
     Matricule: human.matricule,
@@ -562,7 +803,7 @@ function isolateAbsenteismeAndDelegation(obj) {
   return { remaining, absOrdered, delegationEntry }
 }
 
-export function fillAgentDataDdg(human, pData, abs, filledReferentiel, flatReferentiel, isJirs, juridictionName, logs, query, indispoL3) {
+export function fillAgentDataDdg(human, pData, abs, filledReferentiel, flatReferentiel, isJirs, juridictionName, logs, query, indispoL3, arrondissementName) {
   let filledVentilations = mapIdToLabelObject(filledReferentiel, flatReferentiel)
   filledVentilations = Object.fromEntries(
     Object.entries(filledVentilations).filter(([k]) => !['14.2. COMPTE ÉPARGNE TEMPS', '12.2. COMPTE ÉPARGNE TEMPS'].includes(k)),
@@ -586,9 +827,9 @@ export function fillAgentDataDdg(human, pData, abs, filledReferentiel, flatRefer
   }
   const agentDdg = {
     ['Réf.']: String(human.id),
-    Arrondissement: juridictionName.label,
+    Arrondissement: isCa() ? juridictionName : arrondissementName,
     Jirs: isJirs ? 'x' : '',
-    Juridiction: (human.juridiction || juridictionName.label).toUpperCase(),
+    Juridiction: (human.juridiction || juridictionName).toUpperCase(),
     Nom: human.lastName,
     Prénom: human.firstName,
     Matricule: human.matricule,
@@ -633,6 +874,7 @@ export function generateOnglets({
   flatReferentiel,
   isJirs,
   juridictionName,
+  arrondissementName,
   logs, // la fonction continue d'alimenter les logs (effet conservé)
 }) {
   let onglet1 = new Array()
@@ -645,14 +887,15 @@ export function generateOnglets({
     let tmpAjustFlatMapReferentiel = cloneDeep(emptyFlatMapReferentiel)
     let tmpDdgFlatMapReferentiel = cloneDeep(emptyFlatMapReferentiel)
 
-    const requestIndispo = searchAgentIndisposWithIndexes(indexes, query.start, query.end, human.id, CETId)
+    const agentKey = human.indexId ?? human.id
+    const requestIndispo = searchAgentIndisposWithIndexes(indexes, query.start, query.end, agentKey, CETId)
     const totalCETWorkingDays = getWorkingDaysFromIndispos(requestIndispo)
     const CETLessThan30days = totalCETWorkingDays <= 30
     const absLabels = [...ABSENTEISME_LABELS, ...(CETLessThan30days ? [CET_LABEL] : [])]
     const absMap = new Set(absLabels)
 
     //Récupération des ids des segments d'un agent
-    const segments = indexes.agentIndex.get(human.id)
+    const segments = indexes.agentIndex.get(agentKey)
 
     if (segments && segments.length) {
       //Filtrer parmis toutes les périodes celles de l'agent pour avoir les détails de chaque segment
@@ -811,8 +1054,20 @@ export function generateOnglets({
       tmpDdgFlatMapReferentiel.delete(CETId)
     }
 
-    let agent = fillAgentData(human, pData, etpts, tmpAjustFlatMapReferentiel, flatReferentiel, isJirs, juridictionName)
-    let resultDdg = fillAgentDataDdg(human, pData, abs, tmpDdgFlatMapReferentiel, flatReferentiel, isJirs, juridictionName, logs, query, indispoL3)
+    let agent = fillAgentData(human, pData, etpts, tmpAjustFlatMapReferentiel, flatReferentiel, isJirs, juridictionName, arrondissementName)
+    let resultDdg = fillAgentDataDdg(
+      human,
+      pData,
+      abs,
+      tmpDdgFlatMapReferentiel,
+      flatReferentiel,
+      isJirs,
+      juridictionName,
+      logs,
+      query,
+      indispoL3,
+      arrondissementName,
+    )
     let agentDdg = resultDdg.agentDdg
     logs = resultDdg.logs
 
@@ -1047,62 +1302,186 @@ export function _createIdMap(items, getIdFn) {
 }
 
 /**
- * Calcule la somme d'un champ et retourne "-" si toutes les valeurs sont null et que le résultat est 0
- * @param {Array} items - Liste d'items
- * @param {string} field - Nom du champ à sommer
- * @returns {number|string} Somme ou "-" si toutes les valeurs sont null et résultat 0
+ * Nombre d'une seule colonne. Une valeur vide ne reprend pas l'autre colonne.
+ * @param {Object} row
+ * @param {string} field
+ * @returns {number|null}
  */
-function _sumWithNullCheck(items, field) {
-  const allNull = items.every((item) => item[field] == null)
-  const result = sumBy(items, field)
-  return allNull && result === 0 ? '-' : result
+function _activityNumber(row, field) {
+  const value = row?.[field]
+  if (value != null && value !== '-' && !Number.isNaN(Number(value))) return Number(value)
+  return null
 }
 
 /**
- * Construit sumTab dans l'ordre des référentiels
+ * Somme d'un champ déjà résolu. Les null sont ignorés.
+ * Le total parent est plancher à 0, comme sur l'écran d'activité.
+ * @param {Array} items
+ * @param {string} field
+ * @param {boolean} floor
+ * @returns {number|null}
+ */
+function _sumActivityField(items, field, floor = false) {
+  let total = null
+  for (const item of items || []) {
+    const value = item?.[field]
+    if (value == null || value === '-' || Number.isNaN(Number(value))) continue
+    total = (total ?? 0) + Number(value)
+  }
+  if (total == null) return null
+  return floor && total < 0 ? 0 : total
+}
+
+function _periodeTime(periode) {
+  if (periode == null) return -Infinity
+  const time = new Date(periode).getTime()
+  return Number.isNaN(time) ? Number(periode) || -Infinity : time
+}
+
+function _latestActivity(rows) {
+  let latest = null
+  let latestTime = -Infinity
+  for (const row of rows || []) {
+    const time = _periodeTime(row.periode)
+    if (time >= latestTime) {
+      latest = row
+      latestTime = time
+    }
+  }
+  return latest
+}
+
+/**
+ * Conserve séparément la valeur ajustée et la valeur logiciel.
+ * @param {Object} activity
+ * @returns {Object}
+ */
+function _normalizeActivity(activity) {
+  return {
+    periode: activity.periode,
+    entrees: _activityNumber(activity, 'entrees'),
+    originalEntrees: _activityNumber(activity, 'originalEntrees'),
+    sorties: _activityNumber(activity, 'sorties'),
+    originalSorties: _activityNumber(activity, 'originalSorties'),
+    stock: _activityNumber(activity, 'stock'),
+    originalStock: _activityNumber(activity, 'originalStock'),
+  }
+}
+
+function _activitiesByContentieux(activities) {
+  const map = new Map()
+  for (const activity of activities || []) {
+    const id = _getItemId(activity)
+    if (id == null) continue
+    const key = Number(id)
+    const normalized = _normalizeActivity(activity)
+    const bucket = map.get(key)
+    if (bucket) bucket.push(normalized)
+    else map.set(key, [normalized])
+  }
+  return map
+}
+
+/**
+ * Total d'un contentieux parent pour un mois : uniquement les enfants « Compter ».
+ * Un contentieux « 100. » est spécifique et reste hors de ce total.
+ * @param {Object} parent
+ * @param {Map} byContentieux
+ * @returns {Array}
+ */
+function _parentMonthRows(parent, byContentieux) {
+  const counted = (parent.childrens || []).filter((child) => child.compter === true && !isSpecificContentieux(child.code_import))
+  const byPeriode = new Map()
+
+  for (const child of counted) {
+    for (const row of byContentieux.get(Number(child.id)) || []) {
+      const time = _periodeTime(row.periode)
+      const bucket = byPeriode.get(time)
+      if (bucket) bucket.push(row)
+      else byPeriode.set(time, [row])
+    }
+  }
+
+  return [...byPeriode.entries()]
+    .sort((left, right) => left[0] - right[0])
+    .map(([, childRows]) => ({
+      periode: childRows[0].periode,
+      entrees: _sumActivityField(childRows, 'entrees', true),
+      originalEntrees: _sumActivityField(childRows, 'originalEntrees', true),
+      sorties: _sumActivityField(childRows, 'sorties', true),
+      originalSorties: _sumActivityField(childRows, 'originalSorties', true),
+      stock: _sumActivityField(childRows, 'stock', true),
+      originalStock: _sumActivityField(childRows, 'originalStock', true),
+    }))
+}
+
+function _valueOrDash(value) {
+  return value == null ? '-' : value
+}
+
+/**
+ * Entrées et sorties s'additionnent sur la période. Le stock est celui du dernier mois.
+ * @param {Object} ref
+ * @param {Array} rows
+ * @returns {Object|null}
+ */
+function _emptySumRow(ref) {
+  return {
+    periode: null,
+    entrees: '-',
+    sorties: '-',
+    stock: '-',
+    originalEntrees: '-',
+    originalSorties: '-',
+    originalStock: '-',
+    idReferentiel: ref.id,
+    contentieux: {
+      id: ref.id,
+      code_import: ref.code_import ?? null,
+      label: ref.label ?? null,
+    },
+  }
+}
+
+function _toSumRow(ref, rows) {
+  // Un contentieux visible dans l'extracteur reste dans l'onglet total,
+  // même si la juridiction n'a aucune activité sur la période.
+  if (!rows.length) return _emptySumRow(ref)
+  const latest = _latestActivity(rows)
+
+  return {
+    periode: replaceIfZero(latest?.periode),
+    entrees: _valueOrDash(_sumActivityField(rows, 'entrees')),
+    sorties: _valueOrDash(_sumActivityField(rows, 'sorties')),
+    stock: _valueOrDash(latest?.stock),
+    originalEntrees: _valueOrDash(_sumActivityField(rows, 'originalEntrees')),
+    originalSorties: _valueOrDash(_sumActivityField(rows, 'originalSorties')),
+    originalStock: _valueOrDash(latest?.originalStock),
+    idReferentiel: ref.id,
+    contentieux: {
+      id: ref.id,
+      code_import: ref.code_import ?? null,
+      label: ref.label ?? null,
+    },
+  }
+}
+
+/**
+ * Construit sumTab dans l'ordre des référentiels.
+ * Le total d'un contentieux est la somme des sous-contentieux cochés « Compter », hors codes « 100. ».
+ * Entrées, sorties et stocks ajustés restent distincts des valeurs logiciel.
  * @param {Array} activities - Liste des activités groupées par contentieux
  * @param {Array} flatReferentielsList - Liste plate ordonnée des référentiels
  * @returns {Array} sumTab ordonné
  */
 export function _buildSumTab(activities, flatReferentielsList) {
-  const sum = cloneDeep(activities).map((x) => {
-    const ajustedIn = x.entrees === 0 ? x.entrees : x.entrees || x.originalEntrees
-    const ajustedOut = x.sorties === 0 ? x.sorties : x.sorties || x.originalSorties
-    const ajustedStock = x.stock === 0 ? x.stock : x.stock || x.originalStock
-    return { ajustedIn, ajustedOut, ajustedStock, ...x }
-  })
+  const byContentieux = _activitiesByContentieux(activities)
 
-  const groupedByContentieux = groupBy(sum, 'contentieux.id')
-  const sumTab = []
-
-  Object.keys(groupedByContentieux).forEach((key) => {
-    const lastItem = last(groupedByContentieux[key])
-    const aIn = _sumWithNullCheck(groupedByContentieux[key], 'ajustedIn')
-    const aOut = _sumWithNullCheck(groupedByContentieux[key], 'ajustedOut')
-    const oIn = _sumWithNullCheck(groupedByContentieux[key], 'originalEntrees')
-    const oOut = _sumWithNullCheck(groupedByContentieux[key], 'originalSorties')
-    sumTab.push({
-      periode: replaceIfZero(lastItem.periode),
-      entrees: aIn !== oIn ? aIn : "-",
-      sorties: aOut !== oOut ? aOut : "-",
-      stock: lastItem.originalStock !== lastItem.ajustedStock ? lastItem.ajustedStock : '-',
-      originalEntrees: oIn,
-      originalSorties: oOut,
-      originalStock: lastItem.originalStock ?? '-',
-      idReferentiel: lastItem.idReferentiel ?? lastItem.contentieux?.id,
-      contentieux: {
-        id: lastItem.contentieux?.id,
-        code_import: lastItem.contentieux?.code_import,
-        label: lastItem.contentieux?.label,
-      },
-    })
-  })
-
-  const sumTabMap = _createIdMap(sumTab, (item) => _getItemId(item))
-
-  return flatReferentielsList
+  return (flatReferentielsList || [])
     .map((ref) => {
-      return sumTabMap.get(ref.id) ?? sumTabMap.get(String(ref.id)) ?? sumTabMap.get(Number(ref.id)) ?? null
+      const hasChildren = Array.isArray(ref.childrens) && ref.childrens.length > 0
+      const rows = hasChildren ? _parentMonthRows(ref, byContentieux) : byContentieux.get(Number(ref.id)) || []
+      return _toSumRow(ref, rows)
     })
     .filter((item) => item != null)
 }

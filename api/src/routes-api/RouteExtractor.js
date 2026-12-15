@@ -7,7 +7,9 @@ import {
   autofitColumns,
   buildExcelRef,
   computeExtractor,
+  contentieuxChildToParent,
   createFlatReferentiel,
+  expandHrForScope,
   flatListOfContentieuxAndSousContentieux,
   formatFunctions,
   generateOnglets,
@@ -22,10 +24,10 @@ import { isDateGreaterOrEqual, month, today } from '../utils/date'
 import { EXECUTE_EXTRACTOR } from '../constants/log-codes'
 import { buildIdToLabelMap, updateLabels } from '../utils/referentiel'
 import { generateHRIndexes } from '../utils/human-resource'
-import { loadOrWarmHR, printKeys } from '../utils/redis'
+import { loadHrVentilatedFromOtherBackups, loadOrWarmHR, printKeys } from '../utils/redis'
 import { getJob } from '../utils/jobStore'
 import { checkAbort, withAbortTimeout } from '../utils/abordTimeout'
-import { CET_LABEL } from '../constants/referentiel'
+import { CET_LABEL, REFERENTIEL_VISIBILITY_EXTRACTOR_ACTIVITIES, REFERENTIEL_VISIBILITY_EXTRACTOR_VENTILATION } from '../constants/referentiel'
 import { fixDecimal } from '../utils/number'
 
 /**
@@ -92,7 +94,7 @@ export default class RouteExtractor extends Route {
         const { backupId, dateStart, dateStop, categoryFilter } = this.body(ctx)
         printKeys('*')
 
-        if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
+        if ((await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id)).length === 0) {
           ctx.throw(403, "Vous n'avez pas accès")
         }
 
@@ -101,7 +103,7 @@ export default class RouteExtractor extends Route {
         console.time('extractor-1')
         const juridictionName = await this.models.HRBackups.findById(backupId)
         const isJirs = await this.models.ContentieuxReferentiels.isJirs(backupId)
-        const referentiels = await this.models.ContentieuxReferentiels.getReferentiels(backupId, true, undefined, false, true, ctx.state.user.id)
+        const referentiels = await this.models.ContentieuxReferentiels.getReferentiels(backupId, null, true, undefined, false, true, ctx.state.user.id)
         console.timeEnd('extractor-1')
 
         console.time('extractor-2')
@@ -147,12 +149,12 @@ export default class RouteExtractor extends Route {
 
         const onglet1Data = {
           values: onglet1,
-          columnSize: await autofitColumns(onglet1, true),
+          columnSize: autofitColumns(onglet1, true),
         }
 
         const onglet2Data = {
           values: onglet2,
-          columnSize: await autofitColumns(onglet2, true, 13),
+          columnSize: autofitColumns(onglet2, true, 13),
           excelRef,
         }
 
@@ -232,25 +234,34 @@ export default class RouteExtractor extends Route {
     accesses: [Access.canVewHR],
   })
   async filterListAct(ctx) {
-    const { backupId, dateStart, dateStop } = this.body(ctx)
+    const { dateStart, dateStop } = this.body(ctx)
 
+    const backupIds = await this.models.HRBackups.haveAccess(this.body(ctx).backupId, ctx.state.user.id)
     if (!Access.isAdmin(ctx)) {
-      if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
+      if (backupIds.length === 0) {
         ctx.throw(403, "Vous n'avez pas accès")
       }
     }
     await this.models.Logs.addLog(EXECUTE_EXTRACTOR, ctx.state.user.id, { type: 'activité' })
 
-    const isJirs = await this.models.ContentieuxReferentiels.isJirs(backupId)
-    let referentiels = await this.models.ContentieuxReferentiels.getReferentiels(backupId, isJirs, undefined, undefined, false, ctx.state.user.id)
+    const isJirs = await this.models.ContentieuxReferentiels.isJirs(backupIds)
+    let referentiels = await this.models.ContentieuxReferentiels.getReferentiels(
+      backupIds,
+      REFERENTIEL_VISIBILITY_EXTRACTOR_ACTIVITIES,
+      isJirs,
+      undefined,
+      undefined,
+      false,
+      ctx.state.user.id,
+    )
     referentiels = orderBy(referentiels, 'rank', 'asc')
 
     const flatReferentielsList = _buildOrderedFlatList([...referentiels])
 
-    const list = await this.models.Activities.getByMonthNew(dateStart, backupId)
-    const lastUpdate = await this.models.HistoriesActivitiesUpdate.getLastUpdate(list.map((i) => i.id))
+    const list = await this.models.Activities.getByMonthNew(dateStart, backupIds)
+    const lastUpdate = await this.models.HistoriesActivitiesUpdate.getLastUpdate(list.flatMap((i) => i.ids || [i.id]))
 
-    let activities = await this.models.Activities.getAllDetails(backupId)
+    let activities = await this.models.Activities.getAll(backupIds, null, { mergeWithOriginal: false })
     activities = activities.map((r) => ({ ...r, periode: today(r.periode) }))
     activities = activities
       .filter((act) => isDateGreaterOrEqual(act.periode, month(dateStart, 0)) && isDateGreaterOrEqual(month(dateStop, 0, 'lastday'), act.periode))
@@ -292,7 +303,7 @@ export default class RouteExtractor extends Route {
     const userId = ctx.state?.user?.id
     if (!userId) return ctx.throw(401, 'Non authentifié')
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, userId))) {
+    if ((await this.models.HRBackups.haveAccess(backupId, userId)).length === 0) {
       ctx.throw(403, "Vous n'avez pas accès")
     }
 
@@ -358,7 +369,8 @@ export default class RouteExtractor extends Route {
   async filterListNew(ctx) {
     const { backupId, dateStart, dateStop, categoryFilter } = this.body(ctx)
 
-    if (!(await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id))) {
+    const backupIds = await this.models.HRBackups.haveAccess(backupId, ctx.state.user.id)
+    if (backupIds.length === 0) {
       ctx.throw(403, "Vous n'avez pas accès")
     }
 
@@ -367,15 +379,34 @@ export default class RouteExtractor extends Route {
     // ------------------------- 1) INITIALISATION -------------------------
     let query = { start: new Date(dateStart), end: new Date(dateStop) }
     let logs = new Array()
-    let hr = await loadOrWarmHR(backupId, this.models)
-    //hr = hr.filter((h) => h.id === 39886)
+    let hr = await loadOrWarmHR(backupIds, this.models)
+    const ventilatedFromElsewhere = (
+      await loadHrVentilatedFromOtherBackups(backupIds, this.models, undefined, hr)
+    ).filter((h) => isHumanPresentOnInterval(h, query))
     hr = hr.filter((h) => isHumanPresentOnInterval(h, query))
-    const indexes = await generateHRIndexes(hr, true)
-    const referentiels = await this.models.ContentieuxReferentiels.getReferentiels(backupId, true, undefined, false, true)
+
+    const referentiels = await this.models.ContentieuxReferentiels.getReferentiels(
+      backupIds,
+      REFERENTIEL_VISIBILITY_EXTRACTOR_VENTILATION,
+      true,
+      undefined,
+      false,
+      true,
+    )
     const CETId = await this.models.ContentieuxReferentiels.getContentieuxIdByLabel(CET_LABEL)
-    const juridictionName = await this.models.HRBackups.findById(backupId)
-    const isJirs = await this.models.ContentieuxReferentiels.isJirs(backupId)
-    const { flatReferentiel, ctxL3, indispoL3 } = await createFlatReferentiel([...referentiels])
+    const childToParent = contentieuxChildToParent(referentiels)
+
+    const shared = await expandHrForScope(this.models, backupId, backupIds, hr, ventilatedFromElsewhere, childToParent)
+    if (shared.missing === 'group') ctx.throw(404, 'Groupe introuvable')
+    if (shared.missing === 'juridiction') ctx.throw(404, 'Juridiction introuvable')
+    hr = shared.hr
+    const juridictionName = shared.juridictionName
+    const arrondissementName = shared.arrondissementName
+    const juridictions = shared.juridictions
+
+    const isJirs = await this.models.ContentieuxReferentiels.isJirs(backupIds)
+    const indexes = await generateHRIndexes(hr, true)
+    const { flatReferentiel, ctxL3, indispoL3 } = createFlatReferentiel([...referentiels])
     const mapRefIdsToLabels = buildIdToLabelMap(flatReferentiel)
 
     let emptyFlatMapReferentiel = flatReferentiel.reduce((acc, item) => {
@@ -402,12 +433,13 @@ export default class RouteExtractor extends Route {
       flatReferentiel,
       isJirs,
       juridictionName,
+      arrondissementName,
       logs,
     })
 
     // ------------------------- 3) FORMATAGE -------------------------
-    let onglet1 = orderBy(rawOnglet1, ['Catégorie', 'Nom', 'Prénom', 'Matricule'], ['desc', 'asc', 'asc', 'asc'])
-    let onglet2 = orderBy(rawOnglet2, ['Catégorie', 'Nom', 'Prénom', 'Matricule'], ['desc', 'asc', 'asc', 'asc'])
+    let onglet1 = orderBy(rawOnglet1, ['Catégorie', 'Nom', 'Prénom', 'Matricule', 'Juridiction'], ['desc', 'asc', 'asc', 'asc', 'asc'])
+    let onglet2 = orderBy(rawOnglet2, ['Catégorie', 'Nom', 'Prénom', 'Matricule', 'Juridiction'], ['desc', 'asc', 'asc', 'asc', 'asc'])
 
     onglet1 = onglet1.filter((x) => x['Catégorie'] == null || categoryFilter.includes(String(x['Catégorie']).toLowerCase()))
     onglet2 = onglet2.filter((x) => x['Catégorie'] == null || categoryFilter.includes(String(x['Catégorie']).toLowerCase()))
@@ -429,16 +461,16 @@ export default class RouteExtractor extends Route {
     const functionList = await this.models.HRFonctions.getAllFormatDdg()
     const formatedFunctions = await formatFunctions(functionList)
     const excelRef = buildExcelRef(flatReferentielsList)
-    const { tproxs, allJuridiction } = await getJuridictionData(this.models, juridictionName)
+    const { tproxs, allJuridiction } = await getJuridictionData(this.models, juridictions)
 
     const onglet1Data = {
       values: onglet1,
-      columnSize: await autofitColumns(onglet1, true),
+      columnSize: autofitColumns(onglet1, true),
     }
 
     const onglet2Data = {
       values: onglet2,
-      columnSize: await autofitColumns(onglet2, true, 13),
+      columnSize: autofitColumns(onglet2, true, 13),
       excelRef,
     }
 
@@ -449,6 +481,7 @@ export default class RouteExtractor extends Route {
       onglet2: onglet2Data,
       allJuridiction,
       ongletLogs,
+      arrondissementExport: backupId < 0 ? { id: -backupId, label: arrondissementName } : null,
     })
 
     this.sendOk(ctx, {

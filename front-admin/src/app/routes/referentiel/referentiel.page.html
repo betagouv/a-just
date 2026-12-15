@@ -4,12 +4,13 @@
   </div>
   <div class="item not-margin">
     <p></p>
-    <div class="input">Compter</div>
+    <div class="input" title="Inclure ce sous-contentieux dans les totaux et le taux de complétion des données d’activité">Compter</div>
     <div class="select">Qualité des Entrées</div>
     <div class="select">Qualité des Sorties</div>
     <div class="select">Qualité du Stock</div>
     <div class="input">Url de l'aide</div>
     <div class="select-big">Pour tous</div>
+    <div class="visibility">Visibilité</div>
   </div>
   @for (ref of referentiels; track ref.id) {
   <div>
@@ -27,7 +28,7 @@
   <div class="item">
     <p>({{items.code_import}}) {{items.label}}</p>
     <input type="checkbox" id="compter" name="compter" [(ngModel)]="items.compter"
-      (ngModelChange)="onUpdateElement(items, 'compter', $event.target?.checked ? $event.target?.checked : items.compter)" />
+      (ngModelChange)="onUpdateElement(items, 'compter', $event)" />
     <select #selectIn (change)="onUpdateElement(items, 'valueQualityIn', selectIn.value)">
       <option value="" selected>-</option>
       @for (i of QUALITY_LIST; track i.key) {
@@ -62,6 +63,16 @@
         <aj-select [datas]="backups" [value]="items.onlyToHrBackup || []"
           (valueChange)="onUpdateElement(items, 'onlyToHrBackup', $event)"></aj-select>
       </div>
+      }
+    </div>
+    <div class="visibility">
+      @for (option of REFERENTIEL_VISIBILITY_OPTIONS; track option.value) {
+      <label>
+        <input type="checkbox" [name]="'visibility-' + items.id + '-' + option.value"
+          [ngModel]="isZoneChecked(items, option.value)"
+          (ngModelChange)="onUpdateVisibility(items, option.value, $event)" />
+        {{ option.label }}
+      </label>
       }
     </div>
   </div>

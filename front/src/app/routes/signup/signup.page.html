@@ -18,10 +18,10 @@
     }
     <div class="box-signup">
       @if (!provider) {
-      <label class="steps">Étape {{ signUpStep }} sur 2</label>
-      <label class="sub-title">Tous les champs de ce formulaire sont obligatoires</label>
+      <p class="steps">Étape {{ signUpStep }} sur 2</p>
+      <p class="sub-title">Tous les champs de ce formulaire sont obligatoires</p>
       }
-      <p class="step-title">{{ signUpStep === 1 ? 'Je suis :' : 'Ma fonction' }}</p>
+      <p class="step-title">{{ signUpStep === 1 ? 'Je suis :' : 'Je suis rattaché à :' }}</p>
       @if (!provider) {
       <div class="bordure-steps">
         <div class="step-one"></div>
@@ -31,25 +31,31 @@
       @if (signUpStep === 1) {
       <div class="grid-double">
         <div>
-          <label>Prénom</label>
+          <label for="firstname-input">Prénom :</label>
           <input #input class="ethics-ui" placeholder="Prénom" formControlName="firstName" type="text"
-            (keyup.enter)="focusNext($event)" autocomplete="off" />
+            (keyup.enter)="focusNext($event)" autocomplete="off" id="firstname-input" />
         </div>
         <div>
-          <label>NOM</label>
+          <label for="lastname-input">Nom :</label>
           <input #input class="ethics-ui" placeholder="Nom" formControlName="lastName" type="text"
-            (keyup.enter)="focusNext($event)" autocomplete="off" />
+            (keyup.enter)="focusNext($event)" autocomplete="off" id="lastname-input" />
         </div>
       </div>
-      <label>Courriel professionnel :</label>
-      <label class="sub-label">
+      <label [attr.for]="'fonction-select'">Ma fonction :</label>
+      <div class="tj">
+        <aj-autocomplete #fctSelect [options]="fonctionOptions()" [value]="selectedFonctionId"
+          placeholder="Choisir une fonction" (optionChange)="setFonc($event)"
+          [id]="'fonction-select'"></aj-autocomplete>
+      </div>
+      <label for="email-input">Courriel professionnel :</label>
+      <input #input class="ethics-ui" placeholder="nom@exemple.fr" formControlName="email" type="email"
+        (keyup.enter)="focusNext($event)" autocomplete="off" id="email-input" />
+      <p class="sub-label">
         Adresse nominative uniquement, ne pas utiliser de boîte générique ou structurelle
-      </label>
-      <input #input class="ethics-ui" placeholder="" formControlName="email" type="email"
-        (keyup.enter)="focusNext($event)" autocomplete="off" />
+      </p>
       @if (!paramsUrl?.provider) {
       <div class="password-line">
-        <div><label>Créer un mot de passe :</label></div>
+        <div><label for="password-input">Créer un mot de passe :</label></div>
         <span class="cursor-pointer" (click)="oncheck.click(); $event.stopPropagation()">
           <input (click)="$event.stopPropagation()" class="cursor-pointer" #oncheck type="checkbox"
             formControlName="checkboxPassword" />
@@ -57,28 +63,28 @@
         </span>
       </div>
       <input #input class="ethics-ui no-margin" placeholder="" formControlName="password"
-        type="{{ !form.controls['checkboxPassword'].value ? 'password' : 'text' }}" (keyup)="checkStrength($event)"
-        (keyup.enter)="focusNext($event)" autocomplete="off" />
-      <label class="sub-title no-margin">Votre mot de passe doit contenir au moins :</label>
-      <label class="sub-label password" [ngStyle]="{ color: getParamColor(0) }">
+        type="{{ !form.controls['checkboxPassword'].value ? 'password' : 'text' }}" (keyup.enter)="focusNext($event)"
+        autocomplete="off" id="password-input" />
+      <p class="sub-title no-margin">Votre mot de passe doit contenir au moins :</p>
+      <p class="sub-label password" [ngStyle]="{ color: getParamColor(0) }">
         <span [ngStyle]="{ 'background-color': getParamColor(0) }">i</span>
         &nbsp; {{ MIN_PASSWORD_LENGTH }} caractères minimum
-      </label>
-      <label class="sub-label password" [ngStyle]="{ color: getParamColor(1) }">
+      </p>
+      <p class="sub-label password" [ngStyle]="{ color: getParamColor(1) }">
         <span [ngStyle]="{ 'background-color': getParamColor(1) }">i</span>
         &nbsp; 1 caractère spécial
-      </label>
-      <label class="sub-label password" [ngStyle]="{ color: getParamColor(2) }">
+      </p>
+      <p class="sub-label password" [ngStyle]="{ color: getParamColor(2) }">
         <span [ngStyle]="{ 'background-color': getParamColor(2) }">i</span>
         &nbsp; 1 chiffre minimum
-      </label>
-      <label class="sub-label password last" [ngStyle]="{ color: getParamColor(3) }">
+      </p>
+      <p class="sub-label password last" [ngStyle]="{ color: getParamColor(3) }">
         <span [ngStyle]="{ 'background-color': getParamColor(3) }">i</span>
         &nbsp; 1 majuscule
-      </label>
-      <label>Confirmation de votre mot de passe :</label>
+      </p>
+      <label for="retype-password-input">Confirmation de votre mot de passe :</label>
       <input #input class="ethics-ui" placeholder="" formControlName="passwordConf" type="password"
-        (keyup.enter)="focusNext($event)" autocomplete="off" />
+        (keyup.enter)="focusNext($event)" autocomplete="off" id="retype-password-input" />
       }
       <div class="checkbox-container checkbox-row">
         <input #checkbox class="large" type="checkbox" formControlName="checkbox" (keyup.enter)="focusNext($event)"
@@ -88,38 +94,30 @@
           <a [routerLink]="['/conditions-generales-d-utilisation']" [queryParams]="{ noBack: true }" target="_blank"
             rel="noopener">Conditions
             générales
-            d'utilisation</a>
-          .
+            d'utilisation</a>.
         </p>
       </div>
-      <div class="next-step" (click)="onStepTwo()">
-        <p>Continuer mon embarquement</p>
-      </div>
+      <button type="button" class="next-step" (click)="onStepTwo()" [disabled]="!canContinue">
+        Continuer mon embarquement
+      </button>
       }
       @if (signUpStep === 2) {
-      <label>{{ userService.interfaceType === 1 ? 'Ma cour' : 'Mon tribunal' }} de rattachement :</label>
+      <label [attr.for]="'rattach-select'">{{ userService.interfaceType === 1 ? 'Ma cour' : 'Mon arrondissement' }}
+        :</label>
       <div class="tj">
-        <select #tjSelect (change)="setTj($event.target)">
-          <!--<option selected hidden></option>-->
-          <option selected hidden>Choisir {{ userService.interfaceType === 1 ? 'une CA' : 'un TJ' }}</option>
-          @for (tj of tjs; track tj.id) {
-          <option [value]="tj.id">
-            {{ tj.label }}
-          </option>
-          }
-        </select>
+        <aj-autocomplete #tjSelect [options]="tjOptions" [value]="selectedTjId"
+          [placeholder]="'Choisir ' + (userService.interfaceType === 1 ? 'une CA' : 'un TJ')"
+          (optionChange)="setTj($event)" [id]="'rattach-select'"></aj-autocomplete>
       </div>
-      <label>Ma fonction :</label>
-      <select #fctSelect (change)="setFonc($event.target)">
-        <option selected hidden>Choisir une fonction</option>
-        @for (fonc of fonctions(); track fonc) {
-        <option [value]="fonc">
-          {{ fonc }}
-        </option>
-        }
-        <option>Autre</option>
-      </select>
-      @if (fctSelect.value === 'Autre') {
+      @if (provider) {
+      <label [attr.for]="'fonction-select'">Ma fonction :</label>
+      <div class="tj">
+        <aj-autocomplete #fctSelect [options]="fonctionOptions()" [value]="selectedFonctionId"
+          placeholder="Choisir une fonction" (optionChange)="setFonc($event)"
+          [id]="'fonction-select'"></aj-autocomplete>
+      </div>
+      }
+      @if (form.controls['fonction'].value === 'Autre') {
       <label>Intitulé de ma fonction :</label>
       <input class="ethics-ui" placeholder="Exemple" formControlName="fonctionAutre" type="text" autocomplete="off" />
       <label>Mon responsable hiérarchique :</label>
@@ -127,9 +125,7 @@
       <input class="ethics-ui" placeholder="prénom nom et fonction" formControlName="responsable" type="text"
         autocomplete="off" />
       }
-      <div>
-        <input type="submit" class="big-button" value="Valider mon embarquement" />
-      </div>
+      <input type="submit" class="big-button" value="Valider mon embarquement" [disabled]="!canSubmit" />
       <p (click)="signUpStep = 1" class="back-step">
         Retour
       </p>
@@ -139,7 +135,7 @@
     <div class="login">
       <p><b>Vous avez déjà un compte</b></p>
       <a routerLink="/connexion">
-        <button class="outline white strict-border">
+        <button type="button" class="outline white strict-border">
           <i class="ri-login-box-line"></i>
           Se connecter
         </button>

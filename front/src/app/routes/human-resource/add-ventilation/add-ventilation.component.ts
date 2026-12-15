@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, Output, EventEmitter, SimpleChanges, ViewChild, ElementRef, inject, effect } from '@angular/core'
+import { Component, Input, OnChanges, Output, EventEmitter, SimpleChanges, ViewChild, ElementRef, inject, effect, signal } from '@angular/core'
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms'
 import { sumBy } from 'lodash'
 import * as xlsx from 'xlsx'
@@ -27,7 +27,6 @@ import {
   DOCUMENTATION_VENTILATEUR_PERSON_CA,
   DOCUMENTATION_VENTILATEUR_PERSON_TJ,
   IMPORT_ETP_TEMPLATE,
-  IMPORT_ETP_TEMPLATE_CA,
   NOMENCLATURE_DOWNLOAD_URL,
   NOMENCLATURE_DOWNLOAD_URL_CA,
   NOMENCLATURE_DROIT_LOCAL_DOWNLOAD_URL,
@@ -38,6 +37,7 @@ import { DateSelectComponent } from '../../../components/date-select/date-select
 import { HelpButtonComponent } from '../../../components/help-button/help-button.component'
 import { ExcelService } from '../../../services/excel/excel.service'
 import { UserService } from '../../../services/user/user.service'
+import { AutocompleteComponent, AutocompleteOption } from '../../../components/autocomplete/autocomplete.component'
 
 export interface importedVentillation {
   referentiel: ContentieuReferentielInterface
@@ -69,14 +69,56 @@ export interface importedSituation {
     DateSelectComponent,
     HelpButtonComponent,
     AlertSmallComponent,
+    AutocompleteComponent,
   ],
   templateUrl: './add-ventilation.component.html',
   styleUrls: ['./add-ventilation.component.scss'],
 })
 export class AddVentilationComponent extends MainClass implements OnChanges {
+  /**
+   * Services de gestion des human resources
+   */
   humanResourceService = inject(HumanResourceService)
+  /**
+   * Services de gestion des fonctions, catégories, app, calculatrice, serveur, user, excel, referentiel
+   */
+  hrFonctionService = inject(HRFonctionService)
+  /**
+   * Services de gestion des catégories
+   */
+  hrCategoryService = inject(HRCategoryService)
+  /**
+   * Services de gestion de l'application
+   */
+  appService = inject(AppService)
+  /**
+   * Services de gestion de la calculatrice
+   */
+  calculatriceService = inject(CalculatriceService)
+  /**
+   * Services de gestion du serveur
+   */
+  serverService = inject(ServerService)
+  /**
+   * Services de gestion de l'utilisateur
+   */
+  userService = inject(UserService)
+  /**
+   * Services de gestion de l'excel
+   */
+  excelService = inject(ExcelService)
+  /**
+   * Services de gestion du référentiel
+   */
+  referentielService = inject(ReferentielService)
+  /**
+   * View du panneau des ventilations
+   */
   @ViewChild('bottomContainerTarget') bottomContainerTargetRef!: ElementRef
-
+  /**
+   * View du panneau des arrondissements
+   */
+  @ViewChild('arrondissementHeader') arrondissementHeaderRef?: ElementRef<HTMLElement>
   /**
    * Fiche
    */
@@ -130,6 +172,10 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
    */
   @Input() setValueEtp: (val: number | null) => void = () => {}
   /**
+   * Affiche les étiquettes « à vérifier » après duplication
+   */
+  @Input() displayDuplicateLabels: boolean = false
+  /**
    * Event lors de la sauvegarde
    */
   @Output() onSaveConfirm = new EventEmitter()
@@ -152,6 +198,22 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
     tag: string
     remove?: boolean
   }>()
+  /**
+   * Id du backup sélectionné
+   */
+  backupIdSelected = signal<number | null>(null)
+  /**
+   * Référentiel de l'onglet sélectionné
+   */
+  tabReferentiel = signal<ContentieuReferentielInterface[] | null>(null)
+  /**
+   * Dernière demande de référentiel, pour ignorer une réponse périmée
+   */
+  private referentielRequestId = 0
+  /**
+   * Vrai une fois le panneau détruit
+   */
+  private destroyed = false
   /**
    * Réferentiel des indispo
    */
@@ -202,14 +264,6 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
    */
   importedFunction: number | null = null
   /**
-   * Import de fichié effectué
-   */
-  displayImportLabels = false
-  /**
-   * Affiche les étiquettes « à vérifier » après duplication
-   */
-  @Input() displayDuplicateLabels: boolean = false
-  /**
    * Somme des valeurs importés
    */
   sumPercentImported = 0
@@ -222,10 +276,6 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
    */
   printErrorDateStart: boolean = false
   /**
-   * Import
-   */
-  imported = false
-  /**
    * Indique si l'utilisateur a saisi manuellement la date « A compter du »
    */
   situationDateSetByUser = false
@@ -236,17 +286,28 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
    * @param hrCategoryService
    * @param appService
    */
-  constructor(
-    private hrFonctionService: HRFonctionService,
-    private hrCategoryService: HRCategoryService,
-    private appService: AppService,
-    private calculatriceService: CalculatriceService,
-    private serverService: ServerService,
-    private userService: UserService,
-    private excelService: ExcelService,
-    private referentielService: ReferentielService,
-  ) {
+  constructor() {
     super()
+
+    const currentBackupId = this.humanResourceService.backupId.getValue()
+    if (this.humanResourceService.ventilationLockedToCurrentBackup() && currentBackupId) {
+      this.backupIdSelected.set(currentBackupId)
+    }
+
+    effect(() => {
+      const backupId = this.selectedReferentielBackupId()
+      this.scrollToArrondissementHeader()
+      if (backupId == null) return
+
+      const requestId = ++this.referentielRequestId
+      void this.referentielService.getReferentiel(backupId).then(
+        (list) => {
+          if (this.destroyed || requestId !== this.referentielRequestId) return
+          this.tabReferentiel.set(list)
+        },
+        () => undefined,
+      )
+    })
   }
 
   /**
@@ -266,7 +327,7 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
       this.form.get('categoryId')?.valueChanges.subscribe(() => {
         this.loadCategories().then(() => {
           let fct = null
-          if (this.displayImportLabels) {
+          if (this.humanResourceService.addVentilationDisplayImportLabels()) {
             fct = this.fonctions.find((c) => c.id === this.importedFunction)
           } else {
             const currentFonctionId = this.form.get('fonctionId')?.value
@@ -365,9 +426,7 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
    */
   async onStart() {
     const situation =
-      this.isEdit || this.saveActions
-        ? this.humanResourceService.findSituation(this.human, this.lastDateStart ? this.lastDateStart : undefined)
-        : null
+      this.isEdit || this.saveActions ? this.humanResourceService.findSituation(this.human, this.lastDateStart ? this.lastDateStart : undefined) : null
 
     let etp = situation && situation.etp !== undefined ? situation.etp : null
     if (etp === this.ETP_NEED_TO_BE_UPDATED) {
@@ -396,6 +455,7 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
    * Destruction des observables
    */
   ngOnDestroy(): void {
+    this.destroyed = true
     this.watcherDestroy()
   }
 
@@ -446,8 +506,7 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
       this.humanResourceService.removeAlert('startDate')
     }
 
-    const canUseArrivalDateAsFallback = !this.isEdit && !!this.human?.dateStart
-    if (!activitiesStartDate && !canUseArrivalDateAsFallback) {
+    if (!activitiesStartDate) {
       this.humanResourceService.alertList.update((list) => [...list, 'activitiesStartDate'])
     } else {
       this.humanResourceService.removeAlert('activitiesStartDate')
@@ -468,10 +527,6 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
     const etp = this.form.get('etp')?.value
     if (etp === null) {
       this.humanResourceService.alertList.update((list) => [...list, 'etp'])
-    }
-
-    if (!activitiesStartDate && canUseArrivalDateAsFallback && this.human?.dateStart) {
-      activitiesStartDate = new Date(this.human.dateStart)
     }
 
     if (this.humanResourceService.alertList().length > 0) {
@@ -509,7 +564,7 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
     }
 
     if (!withoutPercentControl) {
-      const totalAffected = fixDecimal(sumBy(this.updatedReferentiels, 'percent'))
+      const totalAffected = this.ventilationTotalPercent()
       if (totalAffected > 100) {
         this.appService.alert.next({
           title: 'Attention',
@@ -563,7 +618,7 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
       }
     }
 
-    const situations = this.generateAllNewSituations(this.updatedReferentiels, activitiesStartDate, { ...this.form.value, etp }, cat, fonct)
+    const situations = this.generateAllNewSituations(activitiesStartDate, { ...this.form.value, etp }, cat, fonct)
 
     if (this.human) {
       if (
@@ -608,34 +663,10 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
    * @param fonct
    * @returns
    */
-  generateAllNewSituations(
-    newReferentiel: ContentieuReferentielInterface[],
-    activitiesStartDate: Date,
-    profil: any,
-    cat: HRCategoryInterface,
-    fonct: HRFonctionInterface,
-  ) {
+  generateAllNewSituations(activitiesStartDate: Date, profil: any, cat: HRCategoryInterface, fonct: HRFonctionInterface) {
     let situations = this.human?.situations || []
 
-    //console.log('Situations:', situations, newReferentiel, activitiesStartDate, this.editId)
-
-    const activities: any[] = []
-    newReferentiel
-      .filter((r) => r.percent && r.percent > 0)
-      .map((r) => {
-        activities.push({
-          percent: r.percent || 0,
-          contentieux: r,
-        })
-        ;(r.childrens || [])
-          .filter((r) => r.percent && r.percent > 0)
-          .map((child) => {
-            activities.push({
-              percent: child.percent || 0,
-              contentieux: child,
-            })
-          })
-      })
+    console.log('fx generateAllNewSituations', this.activities)
 
     // find if situation is in same date
     const isSameDate = situations.findIndex((s) => {
@@ -648,7 +679,7 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
       etp: profil.etp,
       category: cat,
       fonction: fonct,
-      activities,
+      activities: this.activities,
     }
 
     if (isSameDate !== -1) {
@@ -712,21 +743,14 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
     }
   }
 
-  setFonc(event: any) {
-    const fonctions = this.humanResourceService.fonctions.getValue()
-    const fonct = fonctions.find((c) => c.id == this.form.get('fonctionId')?.value, event.value)
-    if (fonct) this.calculatriceIsActive = fonct.calculatrice_is_active || false
+  setCategory(option: AutocompleteOption | null) {
+    this.form.controls.categoryId.setValue(option?.id ?? null)
   }
 
-  async downloadCalculator() {
-    await this.serverService
-      .post('centre-d-aide/log-documentation-link', {
-        value: CALCULATE_DOWNLOAD_URL,
-      })
-      .then((r) => {
-        return r.data
-      })
-    window.open(CALCULATE_DOWNLOAD_URL)
+  setFonc(option: AutocompleteOption | null) {
+    this.form.controls.fonctionId.setValue(option?.id ?? null)
+    const fonct = this.fonctions.find((c) => c.id === option?.id)
+    this.calculatriceIsActive = fonct?.calculatrice_is_active || false
   }
 
   async downloadAsset(type: string, download = false) {
@@ -794,8 +818,8 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
       value: null,
     }
 
+    this.humanResourceService.addVentilationDisplayImportLabels.set(false)
     this.fileReader(file, classe, event)
-    this.imported = true
     element.value = ''
   }
 
@@ -829,13 +853,11 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
       // Formated data from the Excel file imported
       const importedSituation = { ...this.matchingCell(firstWorksheet, line) }
 
-      this.displayImportLabels = true
       let situation: importedSituation = {
         index: this.indexSituation,
         ventillation: this.affectImportedSituation(importedSituation),
       }
       this.humanResourceService.importedSituation.next(situation)
-      this.appService.notification(`L’import de vos données a bien été réalisé.`)
     }
     fileReader.readAsArrayBuffer(file)
   }
@@ -991,6 +1013,28 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
     })
   }
 
+  scrollToArrondissementHeader() {
+    const container = this.arrondissementHeaderRef?.nativeElement
+    if (!container) {
+      return
+    }
+
+    const selectedId = this.backupIdSelected()
+    const selected = Array.from(container.querySelectorAll<HTMLElement>('.arrondissement-header')).find(
+      (header) => header.dataset['backupId'] === (selectedId === null ? '' : String(selectedId)),
+    )
+    if (!selected) {
+      return
+    }
+
+    const delta = selected.getBoundingClientRect().left - container.getBoundingClientRect().left - (container.clientWidth - selected.offsetWidth) / 2
+
+    container.scrollTo({
+      left: container.scrollLeft + delta,
+      behavior: 'smooth',
+    })
+  }
+
   /**
    * Saisie manuelle de la date « A compter du »
    */
@@ -1023,5 +1067,59 @@ export class AddVentilationComponent extends MainClass implements OnChanges {
 
     this.form.get('activitiesStartDate')?.setValue(normalized, { emitEvent: false })
     this.humanResourceService.removeAlert('activitiesStartDate')
+  }
+
+  /**
+   * Backup dont on affiche le référentiel.
+   * L'onglet Arrondissement correspond à l'id négatif du groupe.
+   */
+  private selectedReferentielBackupId() {
+    const selected = this.backupIdSelected()
+    if (selected != null) return selected
+
+    const group = this.humanResourceService.juridictionGroupSelected()
+    if (group?.id != null) return group.id * -1
+
+    return this.humanResourceService.backupIdS()
+  }
+
+  /**
+   * Référentiel complet de la situation : l'arrondissement s'il existe, sinon celui de la page.
+   * Les pastilles et le contrôle des 100 % s'appuient dessus, pas sur l'onglet affiché.
+   */
+  private fullReferentiel() {
+    const arrondissement = this.humanResourceService.contentieuxReferentielArrondissement.getValue()
+    if (arrondissement.length) return arrondissement
+    return this.humanResourceService.contentieuxReferentielOnly.getValue()
+  }
+
+  /**
+   * Somme des ventilations de la situation, tous sites confondus.
+   */
+  private ventilationTotalPercent() {
+    const ids = new Set(this.fullReferentiel().map((item) => item.id))
+    return fixDecimal(sumBy(this.activities.filter((activity) => activity.percent && ids.has(activity.contentieux?.id)), 'percent'))
+  }
+
+  /**
+   * Calcul le nombre de contentieux pour un backup
+   * @param backupId
+   * @returns
+   */
+  getNbContentieux(backupId?: number) {
+    const mainIds = this.fullReferentiel().map((c) => c.id)
+    const activities = this.activities.filter(
+      (activity) => activity.percent && (!backupId || activity.backup?.id === backupId) && mainIds.includes(activity.contentieux.id),
+    )
+
+    return backupId ? activities.length : new Set(activities.map((activity) => activity.contentieux.id)).size
+  }
+
+  /**
+   * Événement de changement des activités
+   * @param activities
+   */
+  onActivitiesChange(activities: RHActivityInterface[]) {
+    this.activities = JSON.parse(JSON.stringify(activities)) as RHActivityInterface[]
   }
 }

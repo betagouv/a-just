@@ -1,18 +1,16 @@
 import { Op } from 'sequelize'
 import { posad } from '../constants/hr'
-import { ETP_NEED_TO_BE_UPDATED } from '../constants/referentiel'
+import { ETP_NEED_TO_BE_UPDATED, REFERENTIEL_VISIBILITY_COCKPIT } from '../constants/referentiel'
 import { getNbMonth, getTime, today } from '../utils/date'
 import { snakeToCamelObject } from '../utils/utils'
 import config from 'config'
 import { EXECUTE_CALCULATOR } from '../constants/log-codes'
 import { emptyCalulatorValues, syncCalculatorDatas } from '../utils/calculator'
 import { orderBy } from 'lodash'
-import { checkAbort } from '../utils/abordTimeout'
 import { generateHRIndexes, loadFonctionsForCategory, loadFonctionsForMultiCategoryFiltered, loadReferentiels } from '../utils/human-resource'
 import { cleanCalculationItemForUser } from '../utils/hrAccess'
-import { getFullKey, getRedisClient, loadOrWarmHR, removeCacheListItem, updateCacheListItem, waitForRedis } from '../utils/redis'
+import { getFullKey, getRedisClient, loadCalculatorHr, loadOrWarmHR, removeCacheListItem, updateCacheListItem, waitForRedis } from '../utils/redis'
 import { invalidateBackup } from '../utils/hrExtractorCache'
-import { invalidateAjustBackup } from '../utils/hrExtAjustCache'
 
 export default (sequelizeInstance, Model) => {
   Model.asyncForEach = async (array, fn) => {
@@ -21,7 +19,12 @@ export default (sequelizeInstance, Model) => {
     }
   }
 
-  Model.forceRecalculateAllHrCache = async () => {
+  /**
+   * Recalcule le cache RH.
+   * Sans liste, toutes les juridictions. Avec une liste, seulement celles-là.
+   * @param {number[]|null} backupIds
+   */
+  Model.forceRecalculateAllHrCache = async (backupIds = null) => {
     await waitForRedis()
     const redis = getRedisClient()
 
@@ -33,7 +36,11 @@ export default (sequelizeInstance, Model) => {
     //console.log(`🚀 Recalcul forcé du cache HR pour toutes les juridictions @ ${new Date().toISOString()}`)
     console.time('forceRecalculateAllHrCache')
 
-    const jurisdictions = await Model.getAllJuridictionsWithSizes()
+    let jurisdictions = await Model.getAllJuridictionsWithSizes()
+    if (Array.isArray(backupIds)) {
+      const wanted = new Set(backupIds.map((backupId) => Number(backupId)))
+      jurisdictions = jurisdictions.filter((jur) => wanted.has(jur.id))
+    }
     const maxAtOnce = 5
 
     const chunks = Array.from({ length: Math.ceil(jurisdictions.length / maxAtOnce) }, (_, i) => jurisdictions.slice(i * maxAtOnce, (i + 1) * maxAtOnce))
@@ -47,7 +54,6 @@ export default (sequelizeInstance, Model) => {
           // Suppression du cache existant
           await redis.del(fullKey)
           await invalidateBackup(jurId)
-          await invalidateAjustBackup(jurId)
 
           // Recalcul et stockage dans le cache
           await loadOrWarmHR(jurId, Model.models)
@@ -71,46 +77,10 @@ export default (sequelizeInstance, Model) => {
    * @param {*} backupId
    * @returns
    */
-  Model.getCurrentHr = async (backupId, signal = null) => {
-    checkAbort(signal)
-    const list = await Model.findAll({
-      attributes: ['id', 'first_name', 'last_name', 'matricule', 'date_entree', 'date_sortie', 'backup_id', 'cover_url', 'updated_at', 'juridiction'],
-      where: {
-        backup_id: backupId,
-      },
-      raw: true,
-    })
-    checkAbort(signal)
-
-    for (let i = 0; i < list.length; i++) {
-      checkAbort(signal)
-      const comment = await Model.models.HRComments.getLastComment(list[i].id)
-      list[i] = {
-        id: list[i].id,
-        firstName: list[i].first_name,
-        lastName: list[i].last_name,
-        matricule: list[i].matricule,
-        dateStart: list[i].date_entree,
-        dateEnd: list[i].date_sortie,
-        coverUrl: list[i].cover_url,
-        updatedAt: list[i].updated_at,
-        backupId: list[i].backup_id,
-        juridiction: list[i].juridiction,
-        comment: comment && comment.comment,
-        situations: await Model.models.HRSituations.getListByHumanId(list[i].id, list[i].date_entree),
-        indisponibilities: await Model.models.HRIndisponibilities.getAllByHR(list[i].id),
-      }
-    }
-
-    return list
-  }
-
-  /**
-   * Retour des détails d'une juridiction
-   * @param {*} backupId
-   * @returns
-   */
   Model.getCurrentHrNew = async (backupId, logging = true) => {
+    const backup = await Model.models.HRBackups.findById(backupId)
+    const homeBackupLabel = typeof backup === 'string' ? backup : backup?.label || null
+
     // 1. REQUÊTE PRINCIPALE
     const hrList = await Model.findAll({
       attributes: ['id', 'first_name', 'last_name', 'matricule', 'date_entree', 'date_sortie', 'backup_id', 'cover_url', 'updated_at', 'juridiction'],
@@ -133,6 +103,9 @@ export default (sequelizeInstance, Model) => {
               include: [
                 {
                   model: Model.models.ContentieuxReferentiels,
+                },
+                {
+                  model: Model.models.HRBackups,
                 },
               ],
             },
@@ -201,6 +174,7 @@ export default (sequelizeInstance, Model) => {
                 : null,
               activities: sit.HRActivities.filter((act) => act.ContentieuxReferentiel !== null).map((act) => {
                 act = act.dataValues
+                const activityBackupId = act.backup_id || hr.backup_id
                 return {
                   id: act.id,
                   percent: act.percent,
@@ -209,6 +183,14 @@ export default (sequelizeInstance, Model) => {
                     id: act.ContentieuxReferentiel.dataValues.id,
                     label: act.ContentieuxReferentiel.dataValues.label,
                   },
+                  backupId: activityBackupId,
+                  backup: act.HRBackup ? {
+                    id: act.HRBackup.dataValues.id,
+                    label: act.HRBackup.dataValues.label,
+                  } : activityBackupId ? {
+                    id: activityBackupId,
+                    label: Number(activityBackupId) === Number(hr.backup_id) ? homeBackupLabel : null,
+                  } : null,
                 }
               }),
             })
@@ -574,38 +556,142 @@ export default (sequelizeInstance, Model) => {
   }
 
   /**
-   * Control si une utilisateur a accès à une fiche
+   * Juridictions d'une fiche : rattachement et ventilations.
    * @param {*} HRId
-   * @param {*} userId
-   * @returns
+   * @returns {Promise<number[] | null>}
    */
-  Model.haveAccess = async (HRId, userId) => {
+  Model.listAssignedBackupIds = async (HRId) => {
     const hr = await Model.findOne({
-      attributes: ['id'],
+      attributes: ['backup_id'],
       where: {
         id: HRId,
       },
+      raw: true,
+    })
+
+    if (!hr) {
+      return null
+    }
+
+    const ventilations = await Model.models.HRActivities.findAll({
+      attributes: ['backup_id'],
       include: [
         {
-          attributes: ['id'],
-          model: Model.models.HRBackups,
+          attributes: [],
+          model: Model.models.HRSituations,
           required: true,
-          include: [
-            {
-              attributes: ['id'],
-              model: Model.models.UserVentilations,
-              required: true,
-              where: {
-                user_id: userId,
-              },
-            },
-          ],
+          where: {
+            human_id: HRId,
+          },
         },
       ],
       raw: true,
     })
 
-    return hr ? true : false
+    return [...new Set([hr.backup_id, ...ventilations.map((ventilation) => ventilation.backup_id)].filter(Boolean))]
+  }
+
+  /**
+   * L'utilisateur a accès à chacune des juridictions demandées.
+   * @param {number[]} backupIds
+   * @param {*} userId
+   * @returns {Promise<boolean>}
+   */
+  Model.hasAccessToEveryBackup = async (backupIds, userId) => {
+    if (!backupIds.length) return true
+
+    const accesses = await Promise.all(backupIds.map((backupId) => Model.models.HRBackups.haveAccess(backupId, userId)))
+    return accesses.every((access) => Array.isArray(access) && access.length > 0)
+  }
+
+  Model.haveAccess = async (HRId, userId) => {
+    const backupIds = await Model.listAssignedBackupIds(HRId)
+    if (!backupIds) return false
+
+    const accesses = await Promise.all(backupIds.map((backupId) => Model.models.HRBackups.haveAccess(backupId, userId)))
+    return accesses.some((access) => Array.isArray(access) && access.length > 0)
+  }
+
+  /**
+   * Conserve les ventilations des autres juridictions.
+   * Seules les activités de la juridiction éditée sont reprises du payload.
+   * @param {Array} situations
+   * @param {number} humanId
+   * @param {number} backupId
+   */
+  Model.scopeSituationsToBackup = async (situations, humanId, backupId) => {
+    const editedBackupId = Number(backupId)
+    const existing = humanId > 0 ? await Model.models.HRSituations.getListByHumanId(humanId) : []
+    const existingById = new Map(existing.map((situation) => [situation.id, situation]))
+    const activityBackupId = (activity) => Number(activity?.backupId || activity?.backup?.id || 0)
+    const contentieuxId = (activity) => Number(activity?.contentieux?.id || activity?.referentielId || 0)
+
+    const otherActivities = (situation) =>
+      (situation?.activities || []).filter((activity) => {
+        const id = activityBackupId(activity)
+        return id && id !== editedBackupId
+      })
+
+    const signature = (activities) =>
+      otherActivities({ activities })
+        .map((activity) => `${activityBackupId(activity)}:${contentieuxId(activity)}:${Number(activity.percent)}`)
+        .sort()
+        .join('|')
+
+    const knownSignatures = new Set(existing.map((situation) => signature(situation.activities)))
+
+    return (situations || []).map((situation) => {
+      const ownActivities = (situation.activities || [])
+        .filter((activity) => {
+          const id = Number(activity.backupId || activity.backup?.id || 0)
+          return !id || id === editedBackupId
+        })
+        .map((activity) => ({
+          ...activity,
+          backupId: editedBackupId,
+          backup: activity.backup?.id ? activity.backup : { id: editedBackupId },
+        }))
+
+      const stored = situation.id > 0 ? existingById.get(situation.id) : null
+      if (stored) {
+        return {
+          ...situation,
+          activities: [...otherActivities(stored), ...ownActivities],
+        }
+      }
+
+      const incomingSignature = signature(situation.activities)
+      if (existing.length === 0) {
+        if (incomingSignature !== '') {
+          const error = new Error("La ventilation d'une autre juridiction ne peut pas être modifiée depuis celle-ci")
+          error.status = 403
+          throw error
+        }
+        return { ...situation, activities: ownActivities }
+      }
+
+      // Une nouvelle situation sans ventilation extérieure reprend la dernière connue,
+      // pour ne pas effacer les autres juridictions.
+      if (incomingSignature === '') {
+        const latestWithForeign = existing.find((item) => otherActivities(item).length)
+        return {
+          ...situation,
+          activities: [...otherActivities(latestWithForeign), ...ownActivities],
+        }
+      }
+
+      if (!knownSignatures.has(incomingSignature)) {
+        const error = new Error("La ventilation d'une autre juridiction ne peut pas être modifiée depuis celle-ci")
+        error.status = 403
+        throw error
+      }
+
+      const source = existing.find((item) => signature(item.activities) === incomingSignature)
+      return {
+        ...situation,
+        activities: [...otherActivities(source), ...ownActivities],
+      }
+    })
   }
 
   /**
@@ -615,14 +701,14 @@ export default (sequelizeInstance, Model) => {
    * @returns
    */
   Model.updateHR = async (hr, backupId) => {
+    // Sequelize ignore les champs undefined ; null permet toujours de vider un champ explicitement.
     const options = {
-      first_name: hr.firstName || null,
-      last_name: hr.lastName || null,
-      matricule: hr.matricule || null,
+      first_name: hr.firstName === undefined ? undefined : hr.firstName || null,
+      last_name: hr.lastName === undefined ? undefined : hr.lastName || null,
+      matricule: hr.matricule === undefined ? undefined : hr.matricule || null,
       registrationId: hr.registration_number || null,
-      date_entree: hr.dateStart || null,
-      date_sortie: hr.dateEnd || null,
-      backup_id: backupId,
+      date_entree: hr.dateStart === undefined ? undefined : hr.dateStart || null,
+      date_sortie: hr.dateEnd === undefined ? undefined : hr.dateEnd || null,
       updated_at: new Date(),
     }
 
@@ -631,13 +717,17 @@ export default (sequelizeInstance, Model) => {
       await Model.updateById(hr.id, options)
     } else {
       // create
-      const newHr = await Model.create(options)
+      const newHr = await Model.create({ ...options, backup_id: backupId })
       hr.id = newHr.dataValues.id
     }
 
-    await Model.models.HRSituations.syncSituations(hr.situations || [], hr.id)
+    if (hr.situations !== undefined) {
+      await Model.models.HRSituations.syncSituations(hr.situations || [], hr.id)
+    }
     await Model.models.HRBackups.updateById(backupId, { updated_at: new Date() })
-    await Model.models.HRIndisponibilities.syncIndisponibilites(hr.indisponibilities || [], hr.id)
+    if (hr.indisponibilities !== undefined) {
+      await Model.models.HRIndisponibilities.syncIndisponibilites(hr.indisponibilities || [], hr.id)
+    }
 
     const newHr = await Model.getHr(hr.id)
     return newHr
@@ -676,8 +766,8 @@ export default (sequelizeInstance, Model) => {
       }
     }
 
-    // save to cache
-    await updateCacheListItem(hr.backupId, 'hrBackup', hr)
+    // Enregistre l'agent dans le cache de chaque backupId, ventilations comprises
+    await updateCacheListItem('hrBackup', hr)
 
     return hr
   }
@@ -744,8 +834,7 @@ export default (sequelizeInstance, Model) => {
    */
   Model.removeHRTest = async (hrId) => {
     if (process.env.NODE_ENV !== 'test') {
-      ctx.throw(401, "Cette route n'est pas disponible")
-      return
+      throw new Error("Cette suppression n'est disponible qu'en test")
     }
 
     const hrFromDB = await Model.findOne({
@@ -823,7 +912,7 @@ export default (sequelizeInstance, Model) => {
     }
   }
 
-  Model.onCalculate = async ({ backupId, dateStart, dateStop, contentieuxIds, optionBackupId, categorySelected, selectedFonctionsIds }, user, log = true) => {
+  Model.onCalculate = async ({ backupIds, dateStart, dateStop, contentieuxIds, optionBackupId, categorySelected, selectedFonctionsIds }, user, log = true) => {
     console.time('Calculator-global')
     // console.log('LOG', log)
 
@@ -838,15 +927,15 @@ export default (sequelizeInstance, Model) => {
     const categories = await Model.models.HRCategories.getAll()
     const fonctions = await loadFonctionsForCategory(categorySelected, Model.models)
     selectedFonctionsIds = await loadFonctionsForMultiCategoryFiltered(categorySelected, selectedFonctionsIds, Model.models)
-    const referentiels = await loadReferentiels(backupId, contentieuxIds, Model.models, user.id)
-    const activities = await Model.models.Activities.getAll(backupId)
+    const referentiels = await loadReferentiels(backupIds, contentieuxIds, Model.models, user.id, REFERENTIEL_VISIBILITY_COCKPIT)
+    const activities = await Model.models.Activities.getAll(backupIds)
     const optionsBackups = optionBackupId ? await Model.models.ContentieuxOptions.getAllById(optionBackupId) : [] // référentiel de temps moyen
     const nbMonth = getNbMonth(dateStart, dateStop)
 
     let list = emptyCalulatorValues(referentiels)
 
     console.time('Mise en cache')
-    const hr = await loadOrWarmHR(backupId, Model.models, user.id)
+    const hr = await loadCalculatorHr(backupIds, Model.models, user.id)
     console.timeEnd('Mise en cache')
 
     console.time('🧩 Pré-formatage / Indexation')

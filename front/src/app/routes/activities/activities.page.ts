@@ -1,4 +1,4 @@
-import { Component, inject, OnDestroy, OnInit, ViewChild } from '@angular/core'
+import { Component, effect, inject, OnDestroy, OnInit, ViewChild } from '@angular/core'
 import { ActivatedRoute } from '@angular/router'
 import { PopinEditActivitiesComponent } from './popin-edit-activities/popin-edit-activities.component'
 import { MainClass } from '../../libs/main-class'
@@ -26,7 +26,7 @@ import { KPIService } from '../../services/kpi/kpi.service'
 import { referentielMappingName } from '../../utils/referentiel'
 import { autoFocus } from '../../utils/dom-js'
 import { downloadFile } from '../../utils/system'
-import { activityPercentColor } from '../../utils/activity'
+import { activityPercentColor, sumCountedActivityValues } from '../../utils/activity'
 import { VALUE_QUALITY_TO_VERIFY } from '../../constants/referentiel'
 import { ACTIVITIES_SHOW_LEVEL_4 } from '../../constants/log-codes'
 import { MatIconModule } from '@angular/material/icon'
@@ -46,12 +46,33 @@ import { IntroJSStep } from '../../services/tour/tour.service'
   styleUrls: ['./activities.page.scss'],
 })
 export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
+  /**
+   * Service d'activités
+   */
   activitiesService = inject(ActivitiesService)
+  /**
+   * Service de ressources humaines
+   */
   humanResourceService = inject(HumanResourceService)
+  /**
+   * Service de référentiel
+   */
   referentielService = inject(ReferentielService)
+  /**
+   * Route activée
+   */
   route = inject(ActivatedRoute)
+  /**
+   * Service d'utilisateur
+   */
   userService = inject(UserService)
+  /**
+   * Service de KPI
+   */
   kpiService = inject(KPIService)
+  /**
+   * Service d'application
+   */
   appService = inject(AppService)
   /**
    * Dom du wrapper
@@ -159,13 +180,13 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
    * Intro JS Steps
    */
 
-  introSteps: IntroJSStep[] = this.userService.isTJ()
+  private baseIntroSteps: IntroJSStep[] = this.userService.isTJ()
     ? [
         {
           target: '#wrapper-contener',
           title: "Qu'est-ce que c'est ?",
           intro:
-            "Sur cet écran, retrouvez vos <b>données d'activité</b> : <b>entrées, sorties et stock</b> par contentieux et sous-contentieux. Ces données sont importées depuis vos logiciels métier chaque mois, et réactualisées automatiquement pour les mois précédents de l’année en cours et de l’année précédente.",
+            "Sur cet écran, retrouvez vos <b>données d'activité</b> : <b>entrées, sorties et stock</b> à l'échelle de l'arrondissement judiciaire et des sites, par contentieux et sous-contentieux. Ces données sont importées depuis vos logiciels métier chaque mois, et réactualisées automatiquement pour les mois précédents de l’année en cours et de l’année précédente. Pour les tribunaux de proximité, ces données se limitent aux sous-contentieux suivants : JAF, JCP.",
         },
         {
           target: '.date-selector',
@@ -201,7 +222,7 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
           intro:
             "Pour chaque sous-contentieux, vous pouvez :<ul><li><b>Vérifier</b> les données d'activité « logiciel », extraites à la fin de chaque mois par A-JUST des logiciels métiers utilisés par la " +
             (this.isTJ() ? 'juridiction' : "cour d'appel") +
-            '. Cette mention apparaît pour tous les sous-contentieux dont nous savons que nos remontées peuvent varier en comparaison avec vos données locales.</li><li><b>Compléter</b> manuellement si nécessaire les entrées, sorties et/ou stocks qui ne sont pas pré-alimentés pour disposer de données exhaustives.</li><li><b>A-JUSTer</b> la donnée logiciel si elle ne vous semble pas correcte. Une fois sur la page de complétion, vous pourrez saisir une nouvelle donnée, choisir de "confirmer" la donnée existante si elle vous paraît correcte ou la laisser comme telle par défaut.</li>',
+            '. Cette mention apparaît pour tous les sous-contentieux dont nous savons que nos remontées peuvent varier en comparaison avec vos données locales.</li><li><b>Compléter</b> manuellement si nécessaire les entrées, sorties et/ou stocks qui ne sont pas pré-alimentés pour disposer de données exhaustives.</li><li><b>A-JUSTer</b> la donnée logiciel si elle ne vous semble pas correcte. Une fois sur la page de complétion, vous pourrez saisir une nouvelle donnée, choisir de "confirmer" la donnée existante si elle vous paraît correcte ou la laisser comme telle par défaut. Vous ne pouvez A-JUSTer vos données qu\'au niveau d\'un TJ ou du TPRX et non à l\'échelle de l\'arrondissement.</li>',
           beforeLoad: async (intro: any) => {
             const subTools = document.querySelector('.item-grouped .group')
             if (subTools && subTools.getBoundingClientRect().height === 0) {
@@ -333,16 +354,75 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
         },
       ]
 
+  private cachedIntroSteps: IntroJSStep[] | null = null
+  private cachedIntroStepsKey = ''
+
+  /**
+   * Étapes adaptées au filtre : TPRX et arrondissement n'ont pas les mêmes écrans.
+   */
+  get introSteps(): IntroJSStep[] {
+    if (!this.userService.isTJ()) {
+      return this.baseIntroSteps
+    }
+
+    const arrondissement = this.humanResourceService.isArrondissement()
+    const limitedScope = arrondissement || this.humanResourceService.isTPRX()
+    const key = `${arrondissement}-${limitedScope}`
+    if (this.cachedIntroSteps && this.cachedIntroStepsKey === key) {
+      return this.cachedIntroSteps
+    }
+
+    const steps = this.baseIntroSteps
+      .filter((step) => {
+        if (step.title === 'Découvrir la fonctionnalité') return false
+        if (limitedScope && step.title === 'Le taux de complétude par contentieux') return false
+        if (arrondissement && step.title === 'Vérifier, compléter ou A-JUSTer : que faire ?') return false
+        return true
+      })
+      .map((step) => {
+        if (limitedScope && step.title === 'Le calendrier') {
+          return {
+            ...step,
+            intro: "Vous permet de visualiser les <b>données d'activité par mois</b> depuis 2021.",
+          }
+        }
+        return step
+      })
+
+    this.cachedIntroSteps = steps
+    this.cachedIntroStepsKey = key
+    return steps
+  }
+
   /**
    * Constructeur
    */
   constructor() {
     super()
 
+    effect(() => {
+      if (this.activitiesService.activityMonth() !== null) {
+        this.appService.appLoading.next(true)
+        this.activityMonth = new Date(this.activitiesService.activityMonth()!)
+        this.onLoadMonthActivities()
+      }
+    })
+
+    effect(() => {
+      if (this.humanResourceService.backupIdS() !== null) {
+        this.onLoadMaxDate()
+      }
+    })
+
     this.watch(
       this.humanResourceService.backupId.subscribe((backupId) => {
         if (backupId) {
+          this.activitiesService.hrBackupId = backupId
           this.activitiesService.getLastMonthActivities().then((lastMonth) => {
+            if (!lastMonth) {
+              return
+            }
+
             lastMonth = new Date(lastMonth)
             this.dateSelector.value = lastMonth
 
@@ -352,19 +432,27 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
             }
 
             this.dateSelector.value = new Date(lastMonth)
-            this.activitiesService.activityMonth.next(new Date(lastMonth))
+            this.activitiesService.activityMonth.set(new Date(lastMonth))
           })
         }
       }),
     )
 
     this.watch(
-      this.activitiesService.activityMonth.subscribe((a) => {
-        if (a !== null) {
-          this.appService.appLoading.next(true)
-          this.activityMonth = a
-          this.onLoadMonthActivities()
+      this.humanResourceService.contentieuxReferentielOnlyFiltered.subscribe((referentiels) => {
+        if (!referentiels.length || this.referentiel.length) {
+          return
         }
+
+        const { cont } = this.route.snapshot.queryParams
+        this.referentiel = referentiels
+          .filter((r) => this.referentielService.idsIndispo.indexOf(r.id) === -1 && this.referentielService.idsSoutien.indexOf(r.id) === -1)
+          .map((ref) => ({
+            ...ref,
+            label: referentielMappingName(ref.label),
+            activityUpdated: null,
+            showActivityGroup: !!(cont && (+cont === ref.id || (ref.childrens || []).find((c) => c.id === +cont))),
+          }))
       }),
     )
 
@@ -375,8 +463,6 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
     if (!this.userService.canViewActivities()) {
       this.userService.redirectToHome()
     }
-
-    this.onLoadMaxDate()
   }
 
   async onLoadMaxDate() {
@@ -419,25 +505,13 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
       return ref
     })
 
-    const preformatArray = (list: any[], index: string[]) => {
-      let total: number | null = null
-      list.map((item) => {
-        for (let i = 0; i < index.length; i++) {
-          if (item[index[i]] !== null) {
-            total = (total || 0) + item[index[i]]
-            break
-          }
-        }
-      })
-
-      return total !== null && total < 0 ? 0 : total
-    }
-    const inValue = preformatArray(referentiel.childrens, ['in', 'originalIn'])
-    const outValue = preformatArray(referentiel.childrens, ['out', 'originalOut'])
-    const stockValue = preformatArray(referentiel.childrens, ['stock', 'originalStock'])
-    referentiel.in = inValue === referentiel.originalIn && referentiel.childrens.every((c) => c.in === null) ? null : inValue
-    referentiel.out = outValue === referentiel.originalOut && referentiel.childrens.every((c) => c.out === null) ? null : outValue
-    referentiel.stock = outValue === referentiel.originalStock && referentiel.childrens.every((c) => c.stock === null) ? null : stockValue
+    const countedChildren = referentiel.childrens.filter((child) => child.compter === true)
+    const inValue = sumCountedActivityValues(countedChildren, ['in', 'originalIn'])
+    const outValue = sumCountedActivityValues(countedChildren, ['out', 'originalOut'])
+    const stockValue = sumCountedActivityValues(countedChildren, ['stock', 'originalStock'])
+    referentiel.in = inValue === referentiel.originalIn && countedChildren.every((c) => c.in === null) ? null : inValue
+    referentiel.out = outValue === referentiel.originalOut && countedChildren.every((c) => c.out === null) ? null : outValue
+    referentiel.stock = stockValue === referentiel.originalStock && countedChildren.every((c) => c.stock === null) ? null : stockValue
 
     // save datas
     if (this.timeoutUpdateAcitity[subRef.id]) {
@@ -587,6 +661,7 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
             }
 
             newRef.childrens.map((child) => {
+              if (child.compter !== true) return
               if (child.activityUpdated && newRef.activityUpdated) {
                 if (child.activityUpdated.entrees) {
                   if (newRef.activityUpdated.entrees)
@@ -616,10 +691,11 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
             })
 
             const oldReferentielFinded = oldReferentielSetted.find((i) => i.id === newRef.id)
-            let showActivityGroup = oldReferentielFinded ? oldReferentielFinded.showActivityGroup : false
+            let showActivityGroup = oldReferentielFinded ? !!oldReferentielFinded.showActivityGroup : false
 
             const { cont, selectedEmptyValue } = this.route.snapshot.queryParams
-            if (oldReferentielSetted.length === 0 && cont && (+cont === ref.id || (newRef.childrens || []).find((c) => c.id === +cont))) {
+            const matchesCont = !!(cont && (+cont === ref.id || (newRef.childrens || []).find((c) => c.id === +cont)))
+            if (matchesCont && (!oldReferentielFinded || oldReferentielSetted.length === 0 || oldReferentielFinded.showActivityGroup)) {
               showActivityGroup = true
 
               if (selectedEmptyValue === 'true') {
@@ -686,6 +762,10 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
             }
             elem.completion = Math.round((childNotEmpty * 100) / childToCount) || 0
             for (const child of elem.childrens) {
+              if (child.compter !== true) {
+                child.possibleGainCompletion = 0
+                continue
+              }
               let nbToComplete = 0
               if (child.valueQualityIn === 'to_complete' && child.originalIn === null && child.in === null) nbToComplete += 1
               if (child.valueQualityOut === 'to_complete' && child.originalOut === null && child.out === null) nbToComplete += 1
@@ -823,7 +903,7 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
       } else if (Object.values(quality).some((elem) => elem.quality === 'to_complete' && elem.value === null && elem.original === null)) {
         const obj: any = Object.values(quality).filter((elem) => elem.quality === 'to_complete')
         for (let elem of obj) {
-          if (elem.value === null && elem.original === null) return 'A compléter'
+          if (elem.value === null && elem.original === null) return this.humanResourceService.isTPRX() ? 'A-JUSTer' : 'A compléter'
         }
       } else if (Object.values(quality).some((elem) => elem.quality === 'to_verify')) {
         const obj: any = Object.values(quality).filter((elem) => elem.quality === 'to_verify')
@@ -852,6 +932,10 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
   }
 
   checkIfBlue({ cont, node, isForBulbOrBottom }: { cont: ContentieuReferentielInterface; node: string; isForBulbOrBottom: boolean }) {
+    if (this.humanResourceService.isArrondissement()) {
+      return false
+    }
+
     switch (node) {
       case 'entrees':
         if (this.isValueUpdated({ cont, node })) return true
@@ -927,6 +1011,32 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
     if (cont.showActivityGroup) {
       this.kpiService.register(ACTIVITIES_SHOW_LEVEL_4, cont.id + '')
     }
+  }
+
+  /**
+   * Actions d'activité : uniquement sur une juridiction, pas sur un arrondissement.
+   */
+  showActivityCompletion(): boolean {
+    return this.humanResourceService.canEditSelectedJuridiction() && this.humanResourceService.isBackup()
+  }
+
+  /**
+   * Barres de complétude et mention « A compléter ».
+   * Absentes sur un arrondissement et sur un TPRX.
+   */
+  showCompletionProgress(): boolean {
+    return this.showActivityCompletion() && !this.humanResourceService.isTPRX()
+  }
+
+  selectContentieuxToUpdate(
+    ref: ContentieuReferentielActivitiesInterface,
+    itemGroup: ContentieuReferentielActivitiesInterface | ContentieuReferentielInterface,
+  ) {
+    if ((this.humanResourceService.backupIdS() ?? 0) <= 0) {
+      return
+    }
+    this.contentieuxToUpdate = ref
+    this.selectedReferentielId = itemGroup.id
   }
 
   showContComment(cont: ContentieuReferentielActivitiesInterface) {

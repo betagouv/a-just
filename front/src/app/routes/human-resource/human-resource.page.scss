@@ -27,6 +27,12 @@
   gap: 8px;
 }
 
+.readonly-notice {
+  margin: 0;
+  color: utils.$colors-cgray;
+  font-size: 14px;
+}
+
 .panel-history-group {
   display: flex;
   flex-direction: column;
@@ -90,7 +96,7 @@ add-ventilation {
   padding: 16px;
   box-shadow: 0 -10px 10px -5px rgba(0, 0, 0, 0.04),
     0 -20px 25px -5px rgba(0, 0, 0, 0.1);
-  background-color: #fff;
+  background-color: utils.$colors-white;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -129,11 +135,6 @@ add-ventilation {
   >comment-profil {
     flex: 1;
   }
-}
-
-mat-form-field {
-  width: 100%;
-  padding-bottom: 0px;
 }
 
 ::ng-deep mdc-text-field {
@@ -178,5 +179,7 @@ mat-form-field {
 }
 
 .first-bloc {
-  margin-bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 24px;
 }

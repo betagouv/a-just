@@ -41,6 +41,7 @@
 
       label {
         margin: auto;
+        cursor: pointer;
       }
     }
   }
@@ -77,15 +78,30 @@
       display: flex;
 
       .radio-button {
+        background-color: utils.$colors-white;
+
+        &:hover {
+          background-color: utils.$colors-bgSelect;
+        }
 
         &:first-child label {
           border-bottom-left-radius: 6px;
           border-top-left-radius: 6px;
+          border-top: 1px solid utils.$colors-primary;
+          border-bottom: 1px solid utils.$colors-primary;
+          border-left: 1px solid utils.$colors-primary;
+        }
+
+        &:nth-child(2) label {
+          border: utils.$colors-primary solid 1px;
         }
 
         &:last-child label {
           border-bottom-right-radius: 6px;
           border-top-right-radius: 6px;
+          border-top: 1px solid utils.$colors-primary;
+          border-bottom: 1px solid utils.$colors-primary;
+          border-right: 1px solid utils.$colors-primary;
         }
 
         input[type="radio"] {

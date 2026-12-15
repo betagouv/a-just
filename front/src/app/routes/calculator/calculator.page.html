@@ -2,7 +2,7 @@
   class="content-margin-null action-fit-width space-help no-scroll" [isLoading]="isLoading"
   [tours]="datasFilted && datasFilted.length ? introSteps : []">
   @if (categorySelected) {
-  <div class="container">
+  <div class="container" [class.print]="duringPrint">
     <div class="sub-main-header">
       <div class="categories-switch">
         @if (canViewMagistrat) {
@@ -261,12 +261,12 @@
     </div>
     }
     @if (tabSelected === 1 && !isLoading) {
-    <aj-view-analytics [datasFilted]="datasAnalytics" [categorySelected]="categorySelected"
+    <aj-view-analytics [class.print]="duringPrint" [datasFilted]="datasAnalytics" [categorySelected]="categorySelected"
       [maxDateSelectionDate]="maxDateSelectionDate"></aj-view-analytics>
     }
     }
     @if (compareTemplates) {
-    <aj-template-analytics [lines]="compareTemplates"></aj-template-analytics>
+    <aj-template-analytics [class.print]="duringPrint" [lines]="compareTemplates"></aj-template-analytics>
     }
   </div>
   }
@@ -343,8 +343,8 @@
                         greffe: categorySelected === 'fonctionnaires' && backup.selected === true,
                       }">
               <p class="element-list">
-                <label class="name">{{ trunc(backup.label) }}</label>
-                <label>{{ getRealValue(getLastDate(backup)) }}</label>
+                <label class="name">{{ trunc(backup.label || '') }}</label>
+                <label>{{ getRealValue(getLastDate(backup) || null) }}</label>
               </p>
             </div>
             }
@@ -376,6 +376,7 @@
 
 <ng-template #actions>
   <div class="flex-1"></div>
+  @if(humanResourceService.hrBackupS()) {
   <button class="compare" [ngClass]="{ selected: compareTemplates }"
     (click)="showPicker = !showPicker; $event.stopPropagation()">
     <i class="ri-a-b" (click)="showPicker = !showPicker; $event.stopPropagation()"></i>
@@ -414,6 +415,7 @@
     </div>
     }
   </button>
+  }
 
   <button class="compare save" (click)="dropdownExport = !dropdownExport; $event.stopPropagation()">
     <label (click)="dropdownExport = !dropdownExport; $event.stopPropagation()">Enregistrer</label>

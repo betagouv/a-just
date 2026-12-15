@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core'
+import { AfterViewInit, Component, effect, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core'
 import { MatCalendarCellClassFunction } from '@angular/material/datepicker'
 import * as _ from 'lodash'
 import { orderBy } from 'lodash'
@@ -207,7 +207,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
         {
           target: '#wrapper-contener',
           title: 'À quoi sert le cockpit ?',
-          intro: `<p>Le cockpit vous permet de visualiser en un coup d'œil quelques <b>indicateurs simples, calculés à partir des données d'effectifs et d'activité renseignées dans A-JUST</b> et, si vous le souhaitez, de les <b>comparer à une autre période ou à un référentiel </b>que vous auriez renseigné.</p><p>Des visualisations graphiques vous sont également proposées.</p><video controls class="intro-js-video small-video"><source src="/assets/videos/decouvrez-le-cockpit.mp4" type="video/mp4" /></video>`,
+          intro: `<p>Le cockpit vous permet de visualiser en un coup d'œil quelques <b>indicateurs simples, calculés à partir des données d'effectifs et d'activité renseignées dans A-JUST</b> pour chaque site ou à l'échelle de l'arrondissement judiciaire, et, si vous le souhaitez, de les <b>comparer à une autre période ou à un référentiel </b>que vous auriez renseigné.</p><p>Des visualisations graphiques vous sont également proposées.</p>`,
         },
         {
           target: '.sub-main-header',
@@ -219,7 +219,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
           target: '.switch-tab .brut',
           title: 'Les données brutes',
           intro: `
-            <p>Cette section permet de visualiser deux indicateurs simples, sur la période, calculés pour chaque contentieux et sous contentieux, à partir des données renseignées dans A-JUST :</p>
+            <p>Cette section permet de visualiser deux indicateurs simples, sur la période, calculés pour chaque contentieux et sous contentieux, à partir des données d'effectifs et d'activité renseignées dans A-JUST pour le site sélectionné ou à l'échelle de l'arrondissement :</p>
             <ul>
               <li>le taux de couverture moyen</li>
               <li>et le DTES (Délai Théorique d'Écoulement du Stock) à la date de fin de période</li>
@@ -265,7 +265,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
         {
           target: '.compare', //.drop-down',
           title: 'Comparez votre juridiction',
-          intro: `<p>Vous pouvez choisir de mettre en perspective les indicateurs de la période choisie avec ceux d'une autre période ou d'un référentiel de temps afin de visualiser les évolutions ou les taux de couverture et DTES de votre juridiction  susceptibles de résulter de temps moyens de comparaison renseignés.</p><p>Cliquez ici pour <b>créer ou importer un référentiel de temps moyen dans A-JUST</b>.</p><video controls class="intro-js-video small-video"><source src="/assets/videos/fonctionnalites-de-comparaison-dans-le-cockpit.mp4" type="video/mp4" /></video>`,
+          intro: `<p>Vous pouvez choisir de mettre en perspective les indicateurs de la période choisie avec ceux d'une autre période ou d'un référentiel de temps afin de visualiser les évolutions ou les taux de couverture et DTES, de votre site, ou à l'échelle de l'arrondissement, susceptibles de résulter de temps moyens de comparaison renseignés.</p><p>Cliquez ici pour <b>créer ou importer un référentiel de temps moyen dans A-JUST</b>.</p>`,
           /*beforeLoad: async (intro: any) => {
         intro._introItems[4].position = '';
         const itemToClick: any = document.querySelector('button.compare');
@@ -506,6 +506,12 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
   constructor() {
     super()
 
+    effect(() => {
+      if (this.humanResourceService.backupIdS() !== null) {
+        this.onCheckLastMonth(true)
+      }
+    })
+
     this.watch(
       this.humanResourceService.backupId.subscribe((backupId) => {
         if (backupId !== null) {
@@ -527,10 +533,6 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
    * Initialisation des datas au chargement de la page
    */
   ngOnInit() {
-    if (!this.userService.canViewRCockpit()) {
-      this.userService.redirectToHome()
-    }
-
     this.watch(
       this.userService.user.subscribe((u) => {
         this.canViewMagistrat = userCanViewMagistrat(u)
@@ -559,9 +561,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
     this.watch(
       this.calculatorService.dateStart.subscribe((date) => {
         this.dateStart = date
-        if (date === null) {
-          this.onCheckLastMonth()
-        } else {
+        if (date !== null) {
           this.onLoad()
         }
       }),
@@ -671,7 +671,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
    * Demande au serveur quelle est la dernière date des datas
    */
   async onCheckLastMonth(force = false) {
-    if (((!force && this.calculatorService.dateStart.getValue() === null) || force) && !this.checkLastMonthLoading) {
+    if (force || (!force && this.calculatorService.dateStart.getValue() === null && !this.checkLastMonthLoading)) {
       this.checkLastMonthLoading = true
       return this.activitiesService.getLastMonthActivities().then((date) => {
         date = new Date(date || null)
@@ -691,6 +691,10 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
    * Charge la liste des contentieux de comparaison
    */
   onLoadComparaisons(selectedByLabel: string | null = null) {
+    if (!this.humanResourceService.hrBackupS()) {
+      return
+    }
+
     this.backupSettingsService.list([BACKUP_SETTING_COMPARE]).then((l) => {
       // clean list from brokens saves
       l = l.filter((item) => item.datas && (item.datas.dateStart || item.datas.referentielId))
@@ -1173,7 +1177,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
       else this.categorySelected = this.MAGISTRATS
 
       this.backupSettingsService
-        .addOrUpdate(backupSelected.label, BACKUP_SETTING_COMPARE, {
+        .addOrUpdate(backupSelected.label || '', BACKUP_SETTING_COMPARE, {
           referentielId: backupSelected.id,
         })
         .then(() => this.onLoadComparaisons())
@@ -1555,7 +1559,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
           return
         }
         const refDetails = await this.contentieuxOptionsService.loadDetails(refSelected.id)
-        this.compareAtString = refSelected.label
+        this.compareAtString = refSelected.label || ''
 
         const value2TempsMoyen = this.referentiel.map((ref) => {
           const findDetail = refDetails.find((r) => r.contentieux.id === ref.id)
@@ -1600,7 +1604,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
               showArrow: true,
             },
             {
-              label: refSelected.label,
+              label: refSelected.label || '',
               values: stringValue2TempsMoyen,
               subTitle: 'heures',
             },
@@ -1638,7 +1642,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
               subTitle: '%',
               showArrow: true,
             },
-            { label: refSelected.label, values: value2DTES, subTitle: 'mois' },
+            { label: refSelected.label || '', values: value2DTES, subTitle: 'mois' },
             { label: actualRangeString, values: value1DTES, subTitle: 'mois' },
           ],
         })
@@ -1675,7 +1679,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
               showArrow: true,
             },
             {
-              label: refSelected.label,
+              label: refSelected.label || '',
               values: value2TauxCouverture.map((t) => (t === null ? 'N/R' : Math.floor(t * 100) + ' %')),
             },
             {
@@ -1699,7 +1703,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
               subTitle: '%',
               showArrow: true,
             },
-            { label: refSelected.label, values: value2Sorties },
+            { label: refSelected.label || '', values: value2Sorties },
             { label: actualRangeString, values: value1Sorties },
           ],
         })
@@ -1723,7 +1727,7 @@ export class CalculatorPage extends MainClass implements OnDestroy, OnInit, Afte
 
   /** Retourne la derniere date de maj si elle existe ou date de creation */
   getLastDate(backup: BackupInterface) {
-    if (backup.update !== null) return backup.update.date
+    if (backup.update !== null) return backup.update?.date || new Date()
     else return backup.date
   }
 

@@ -1,4 +1,5 @@
 @use '../../styles/utils.scss' as utils;
+@use '../../styles/animations.scss' as animations;
 
 :host {
     position: relative;
@@ -91,7 +92,8 @@
             padding: 8px 16px 8px 32px;
             cursor: pointer;
             text-decoration: none;
-            transition: background-color 0.5s;
+            display: flex;
+            transition: background-color animations.$ease-default animations.$duration-slow;
 
             &:hover {
                 background-color: rgba(utils.$colors-bgSelectSelected, 0.2);
@@ -351,11 +353,9 @@
     }
 
     .juridiction {
-        padding: 19px 10px 23px 10px;
         background-color: utils.$colors-cblue;
         border: 1px solid utils.$colors-cblack;
         cursor: pointer;
-
         transition: all ease-in-out 0.2s;
 
         &:hover {
@@ -364,6 +364,32 @@
 
         .juridiction-title {
             display: flex;
+            align-items: center;
+            gap: 8px;
+            align-self: stretch;
+            padding: 24px 16px;
+            user-select: none;
+
+            .arrondissement-label {
+                color: utils.$colors-white;
+                font-size: 14px;
+                font-weight: 500;
+                display: block;
+            }
+
+            .juridiction-title-text {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+
+                &.arrondissement {
+                    h6 {
+                        text-transform: none;
+                    }
+                }
+            }
 
             h6 {
                 color: utils.$colors-white;
@@ -403,7 +429,7 @@
 
         &.top {
             cursor: pointer;
-            transition: background-color 0.5s;
+            transition: background-color animations.$ease-default animations.$duration-slow;
 
             &:hover {
                 background-color: rgba(utils.$colors-bgSelectSelected, 0.2);
@@ -418,9 +444,17 @@
 
             mat-icon {
                 font-size: 16px;
+                width: 16px;
+                height: 16px;
+                line-height: 16px;
                 align-items: center;
                 display: flex;
                 justify-content: center;
+                transition: rotate animations.$ease-default animations.$duration-normal;
+
+                &.open {
+                    rotate: 180deg;
+                }
             }
         }
 
@@ -504,6 +538,8 @@
 
     &.duringPrint {
         overflow: inherit;
+        height: auto;
+        min-height: auto;
     }
 
     .content {
@@ -784,6 +820,115 @@
                     border-radius: 4px;
                     padding: 4px 8px;
                 }
+            }
+        }
+    }
+}
+
+// Le panneau du menu est rendu dans l'overlay du CDK, hors du composant.
+// overlapTrigger aligne son haut sur le haut de .juridiction. Le trigger occupe
+// toute la largeur du menu latéral : le panneau racine est donc décalé de cette
+// largeur pour s'ouvrir à droite. Les sous-panneaux sont positionnés par le CDK
+// à partir du panneau parent, sans décalage supplémentaire.
+::ng-deep .cdk-overlay-pane:has(.juridiction-menu-root) {
+    margin-left: 224px;
+}
+
+::ng-deep .juridiction-menu.mat-mdc-menu-panel {
+    width: 224px;
+    max-width: 224px;
+    border-radius: 0;
+    background-color: utils.$colors-white;
+
+    .mat-mdc-menu-content {
+        padding: 0;
+    }
+
+    .juridiction-item.mat-mdc-menu-item {
+        position: relative;
+        display: flex;
+        align-items: center;
+        // le style global des boutons impose height/line-height/border-radius
+        height: auto;
+        min-height: 42px;
+        line-height: normal;
+        border-radius: 0;
+        margin: 0;
+        padding: 4px 12px;
+        border-bottom: 1px solid utils.$colors-cgrayDefault;
+
+        &:last-child {
+            border-bottom: none;
+        }
+
+        // flèche de sous-menu ajoutée par défaut par Material
+        .mat-mdc-menu-submenu-icon {
+            display: none;
+        }
+
+        .mat-mdc-menu-item-text {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            overflow: hidden;
+            line-height: normal;
+        }
+
+        .item-label {
+            font-size: 14px;
+            line-height: 18px;
+            color: utils.$colors-cblackdark;
+            overflow-wrap: break-word;
+        }
+
+        .item-description {
+            font-size: 12px;
+            line-height: 16px;
+            color: utils.$colors-cgraylightv2;
+            overflow-wrap: break-word;
+        }
+
+        // Material projette l'icône avant le texte, on la replace à droite
+        // et on annule le décalage du style global `button mat-icon`
+        mat-icon {
+            order: 2;
+            position: static;
+            margin: 0 0 0 8px;
+            color: utils.$colors-cblack;
+            font-size: 16px;
+            width: 16px;
+            height: 16px;
+            line-height: 16px;
+            transition: rotate animations.$ease-default animations.$duration-normal;
+
+            &.open {
+                rotate: -90deg;
+            }
+        }
+
+        &:hover:not([disabled]),
+        &.cdk-keyboard-focused:not([disabled]) {
+            background-color: #d8e7fc;
+        }
+
+        // un sous-menu ouvert ne garde pas le fond de survol
+        &.mat-mdc-menu-item-highlighted:not(:hover):not(.cdk-keyboard-focused),
+        &.cdk-program-focused:not(:hover):not(.cdk-keyboard-focused) {
+            background-color: transparent;
+        }
+
+        &.current {
+
+            // la barre suit la hauteur du bloc texte, comme dans la maquette
+            .mat-mdc-menu-item-text {
+                border-left: 2px solid utils.$colors-primary;
+                padding-left: 7px;
+            }
+
+            .item-label {
+                color: utils.$colors-primary;
+                font-weight: 500;
             }
         }
     }

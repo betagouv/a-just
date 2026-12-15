@@ -225,10 +225,8 @@ describe("Cockpit", () => {
   });
 
   it("Comparateur | Check that I can create a custom comparison referentiel", () => {
-    const startDate = new Date();
-    startDate.setMonth(startDate.getMonth() - 5);
-    const endDate = new Date();
-    endDate.setMonth(endDate.getMonth() - 1);
+    const referentielName = `Comparateur ${Date.now()}`;
+    let referentielId;
 
     cy.get(".header .actions").within(() => {
       cy.get("button").first().click();
@@ -238,13 +236,13 @@ describe("Cockpit", () => {
     cy.get(".footer").should("contain.text", "Personnaliser").click();
 
     cy.get("aj-popup").within(() => {
-      cy.contains("button", "Créer un référentiel").click();
+      cy.contains("button", /Créer (mon premier|un) référentiel/).click();
     });
 
     cy.location("pathname").should("eq", "/temps-moyens");
 
     cy.get("aj-popup").within(() => {
-      cy.get("textarea").type("Test comparateur referentiel");
+      cy.get("textarea").type(referentielName);
 
       cy.get(".container");
       cy.get(".left").should("contain.text", "Siège");
@@ -274,39 +272,77 @@ describe("Cockpit", () => {
       cy.get("body").click(0, 0);
     });
 
+    cy.intercept("POST", "**/contentieux-options/save-backup").as("saveComparisonReferentiel");
+    cy.intercept("POST", "**/contentieux-options/get-all").as("refreshComparisonReferentiels");
     cy.get("aj-options-backup-panel").contains("button", "Enregistrer").click();
 
-    cy.get("aj-popup").within(() => {
-      cy.get(".content").should(
-        "contain.text",
-        "Votre référentiel est bien enregistré !"
-      );
+    // The confirmation popup opens before the save completes. Wait until the
+    // unsaved-changes guard allows navigation before clicking Poursuivre.
+    cy.wait("@saveComparisonReferentiel", { timeout: 60000 }).then(({ response }) => {
+      expect(response.statusCode).to.eq(200);
+      referentielId = response.body.data;
+      expect(referentielId).to.be.a("number").and.be.greaterThan(0);
+    });
+    // Refresh the saved references before the cockpit builds its selection list.
+    cy.wait("@refreshComparisonReferentiels", { timeout: 60000 }).then(({ response }) => {
+      expect(response.statusCode).to.eq(200);
+      const savedReferentiel = response.body.data.backups.find((backup) => backup.id === referentielId);
+      expect(savedReferentiel, "The saved reference must be available for comparison")
+        .to.include({ id: referentielId, label: referentielName });
+    });
+    cy.get("aj-options-backup-panel")
+      .contains("button", "Enregistrer")
+      .should("be.disabled");
+
+    cy.intercept("POST", "**/calculator/filter-list").as("loadCockpitForComparison");
+
+    // The fixed-position dialog is visible even when its Angular host has no height.
+    cy.get("aj-popup.comparaison .popup").should("be.visible").within(() => {
+      cy.contains("p", "Votre référentiel est bien enregistré !").should("be.visible");
       cy.contains("button", "Poursuivre").click();
     });
 
     cy.location("pathname", { timeout: 60000 }).should("include", "/cockpit");
+    // The popup can open before the cockpit starts loading. Comparing while
+    // isLoading is true is ignored, so wait for the actual request and UI update.
+    cy.wait("@loadCockpitForComparison", { timeout: 60000 })
+      .its("response.statusCode")
+      .should("eq", 200);
+    cy.get("aj-wrapper .progress-bar", { timeout: 20000 }).should("not.exist");
     cy.get("aj-big-loader", { timeout: 20000 }).should("not.exist");
 
-
-    cy.get("aj-popup").within(() => {
-      cy.get(".ref-list")
-        .contains("label", "Test comparateur referentiel")
-        .click();
-      cy.get(".actions .save").click();
+    cy.intercept("POST", "**/hr-backup-settings/add-or-update").as("saveCockpitComparison");
+    cy.then(() => {
+      cy.intercept("GET", `**/contentieux-options/get-backup-details/${referentielId}`)
+        .as("loadComparisonReferentiel");
     });
 
-    cy.wait(2000);
+    cy.get("aj-popup.width-575-custom").within(() => {
+      cy.contains(".ref-list .line-item", referentielName).click();
+      cy.contains(".ref-list .line-item", referentielName).should("have.class", "selected");
+      cy.get(".second-section").should("have.class", "selected");
+      cy.contains(".actions .save", "Comparer").click();
+    });
 
-    cy.get(".filters-item").contains("label", "Test comparateur referentiel");
+    cy.wait("@saveCockpitComparison", { timeout: 60000 }).then(({ request, response }) => {
+      expect(response.statusCode).to.eq(200);
+      expect(request.body.label).to.eq(referentielName);
+      expect(request.body.datas.referentielId).to.eq(referentielId);
+    });
+    cy.wait("@loadComparisonReferentiel", { timeout: 60000 })
+      .its("response.statusCode")
+      .should("eq", 200);
+    cy.get("aj-popup.width-575-custom").should("not.exist");
+    cy.get(".filters-item").contains("label", referentielName).should("be.visible");
 
     cy.get(".header .actions").within(() => {
       cy.get("button").first().click();
     });
 
-    cy.get(".drop-down").should("be.visible").contains("Test comparateur");
-    // .parent('.item')
-    // .within(() => {
-    //   cy.get('.radio').should('have.class', 'filled')
-    // })
+    cy.get(".drop-down")
+      .should("be.visible")
+      .contains(".item", referentielName)
+      .find(".radio")
+      .should("have.class", "filled");
   });
 });
