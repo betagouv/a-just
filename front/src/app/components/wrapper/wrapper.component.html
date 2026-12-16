@@ -99,6 +99,14 @@
                 </button>
                 }
                 }
+                } @else {
+                <!-- Aucun groupe (cas de la CA) : on liste toutes les juridictions accessibles -->
+                @for (bu of hrBackups; track bu.id) {
+                <button mat-menu-item class="juridiction-item" [class.current]="bu.id === hrBackupId"
+                    (click)="onChangeHRBackup(bu.id)" [title]="bu.label">
+                    <span class="item-label">{{ bu.isAdminLocal ? '★ ' : '' }}{{ bu.label }}</span>
+                </button>
+                }
                 }
             </mat-menu>
         </div>
