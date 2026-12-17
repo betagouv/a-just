@@ -142,7 +142,7 @@
                 }
           </div>
           <div class="nb-comments-zone">
-            @if ((ref?.nbComments || 0) > 0 && humanResourceService.canEditSelectedJuridiction()) {
+            @if ((ref?.nbComments || 0) > 0 && humanResourceService.isBackup()) {
             <div class="nb-comments" (click)="showContComment(ref)">
               <mat-icon class="material-icons-outlined">sms</mat-icon>
               <p>{{ ref?.nbComments || 0 }}</p>
@@ -199,7 +199,7 @@
                 <div class="column-item">
                   <div>
                     <p
-                      [ngClass]="humanResourceService.canEditSelectedJuridiction() ? {
+                      [ngClass]="humanResourceService.isBackup() ? {
                               'to-complete':
                                 showCompletionProgress() && itemGroup.valueQualityIn === VALUE_QUALITY_TO_COMPLETE && itemGroup.in === null && itemGroup.originalIn === null, 'to-verify': itemGroup.valueQualityIn === VALUE_QUALITY_TO_VERIFY && itemGroup.in === null, 'blue-bottom': checkIfBlue({ cont: itemGroup, node: 'entrees', isForBulbOrBottom: true }), 'blue-txt': checkIfBlue({ cont: itemGroup, node: 'entrees', isForBulbOrBottom: false }), grey: itemGroup.valueQualityIn === 'facultatif' || itemGroup.valueQualityOut === 'facultatif' || itemGroup.valueQualityStock === 'facultatif', } : {}">
                       {{
@@ -230,7 +230,7 @@
                 <div class="column-item">
                   <div>
                     <p
-                      [ngClass]="humanResourceService.canEditSelectedJuridiction() ? {
+                      [ngClass]="humanResourceService.isBackup() ? {
                               'to-complete':
                                 showCompletionProgress() && itemGroup.valueQualityOut === VALUE_QUALITY_TO_COMPLETE && itemGroup.out === null && itemGroup.originalOut === null, 'to-verify': itemGroup.valueQualityOut === VALUE_QUALITY_TO_VERIFY && itemGroup.out === null, 'blue-bottom': checkIfBlue({ cont: itemGroup, node: 'sorties', isForBulbOrBottom: true }), 'blue-txt': checkIfBlue({ cont: itemGroup, node: 'sorties', isForBulbOrBottom: false }), grey: itemGroup.valueQualityIn === 'facultatif' || itemGroup.valueQualityOut === 'facultatif' || itemGroup.valueQualityStock === 'facultatif', } : {}">
                       {{
@@ -261,7 +261,7 @@
                 <div class="column-item">
                   <div (click)="selectContentieuxToUpdate(ref, itemGroup)">
                     <p
-                      [ngClass]="humanResourceService.canEditSelectedJuridiction() ? {
+                      [ngClass]="humanResourceService.isBackup() ? {
                               'to-complete':
                                 showCompletionProgress() && itemGroup.valueQualityStock === VALUE_QUALITY_TO_COMPLETE &&
                                 itemGroup.stock === null &&

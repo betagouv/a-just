@@ -1014,10 +1014,11 @@ export class ActivitiesPage extends MainClass implements OnInit, OnDestroy {
   }
 
   /**
-   * Actions d'activité : uniquement sur une juridiction, pas sur un arrondissement.
+   * Actions d'activité sur la juridiction affichée (TJ, TPRX, etc.).
+   * L'arrondissement reste en lecture. Le droit d'écriture est vérifié à part.
    */
   showActivityCompletion(): boolean {
-    return this.humanResourceService.canEditSelectedJuridiction() && this.humanResourceService.isBackup()
+    return this.humanResourceService.isBackup()
   }
 
   /**
