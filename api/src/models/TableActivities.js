@@ -1,6 +1,6 @@
 import { endOfMonth, startOfMonth } from 'date-fns'
 import { Op } from 'sequelize'
-import { calculMainValuesFromChilds, compareGapBetweenData, periodeFromImport, preformatActivitiesArray, toActivityNumber } from '../utils/activities'
+import { calculMainValuesFromChilds, compareGapBetweenData, manualActivityStock, periodeFromImport, preformatActivitiesArray, toActivityNumber } from '../utils/activities'
 import { month, today } from '../utils/date'
 import { maxBy } from 'lodash'
 import { VALUE_QUALITY_OPTION, VALUE_QUALITY_TO_VERIFY } from '../constants/activities'
@@ -453,7 +453,8 @@ export default (sequelizeInstance, Model) => {
   }
 
   /**
-   * Stock d'un contentieux enfant pour un mois.
+   * Stock d'un contentieux enfant pour un mois, hors saisie manuelle.
+   * Une saisie manuelle est conservée avant cet appel.
    * Si il y a un stock sur le mois précédent:
    * donnée calculée -> stock N = stock N-1 ajusté + entrées N ajustées - sorties N ajustées
    * sinon -> stock N = stock N logiciel + (entrées N ajustées - entrées N logiciel) - (sorties N ajustées - sorties N logiciel)
@@ -625,6 +626,38 @@ export default (sequelizeInstance, Model) => {
         previousByContentieux = new Map(previousRows.map((row) => [Number(row.contentieux_id), row]))
       }
 
+      // Un stock saisi (historique non nul) ne doit pas être écrasé par le recalcul
+      // déclenché ensuite, y compris lorsque seules les entrées ou les sorties changent plus tard.
+      const manualStockByActivityId = new Map()
+      const childActivityIds = []
+      for (let i = 0; i < childrens.length; i++) {
+        const rows = rowsByContentieux.get(Number(childrens[i].id)) || []
+        for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+          if (rows[rowIndex].id) childActivityIds.push(rows[rowIndex].id)
+        }
+      }
+      if (childActivityIds.length) {
+        const historyRows = await Model.sequelize.query(
+          `
+            SELECT DISTINCT ON (activity_id) activity_id, value
+            FROM "HistoriesActivitiesUpdate"
+            WHERE activity_id IN (:activityIds)
+              AND activity_node_updated = 'stock'
+              AND deleted_at IS NULL
+            ORDER BY activity_id, id DESC
+          `,
+          {
+            replacements: { activityIds: childActivityIds },
+            type: Model.sequelize.QueryTypes.SELECT,
+            transaction,
+          },
+        )
+        for (let i = 0; i < historyRows.length; i++) {
+          const kept = manualActivityStock(historyRows[i].value)
+          if (kept !== undefined) manualStockByActivityId.set(Number(historyRows[i].activity_id), kept)
+        }
+      }
+
       const toCreate = []
       const stockUpdates = []
       const parentUpdates = []
@@ -669,7 +702,8 @@ export default (sequelizeInstance, Model) => {
 
           for (let rowIndex = 0; rowIndex < monthRows.length; rowIndex++) {
             const row = monthRows[rowIndex]
-            const currentStock = computeChildStock(row, previousStockValue, quality)
+            const keptStock = row.id != null ? manualStockByActivityId.get(Number(row.id)) : undefined
+            const currentStock = keptStock !== undefined ? keptStock : computeChildStock(row, previousStockValue, quality)
             if (row.id) {
               if (row.stock !== currentStock) stockUpdates.push({ id: row.id, stock: currentStock })
             }

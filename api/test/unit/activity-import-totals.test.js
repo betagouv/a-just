@@ -1,5 +1,5 @@
 import { assert } from 'chai'
-import { calculMainValuesFromChilds, periodeFromImport, toActivityNumber } from '../../src/utils/activities'
+import { calculMainValuesFromChilds, manualActivityStock, periodeFromImport, toActivityNumber } from '../../src/utils/activities'
 
 describe('totaux parent lors de l import d activite', () => {
   it('accepte les cellules vides ou formatées du fichier', () => {
@@ -11,6 +11,15 @@ describe('totaux parent lors de l import d activite', () => {
     assert.strictEqual(toActivityNumber('1548,0'), 1548)
     assert.strictEqual(toActivityNumber(0), 0)
     assert.strictEqual(toActivityNumber('-5'), -5)
+  })
+
+  it('conserve un stock saisi, y compris 0, et ignore une suppression', () => {
+    assert.strictEqual(manualActivityStock(null), undefined)
+    assert.strictEqual(manualActivityStock(undefined), undefined)
+    assert.strictEqual(manualActivityStock(''), undefined)
+    assert.strictEqual(manualActivityStock(0), 0)
+    assert.strictEqual(manualActivityStock('42.9'), 42)
+    assert.strictEqual(manualActivityStock(-3), 0)
   })
 
   it('lit le mois sur les deux derniers caractères', () => {

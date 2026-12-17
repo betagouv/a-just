@@ -103,6 +103,21 @@ export const preformatActivitiesArray = (list, index) => {
   return total !== null && total < 0 ? 0 : total
 }
 
+/**
+ * Stock saisi par un utilisateur, à conserver tel quel.
+ * undefined : pas de saisie manuelle, le stock doit être recalculé
+ * à partir du mois précédent et des entrées / sorties.
+ * 0 est une saisie, pas une absence de valeur.
+ * @param {*} value dernière valeur d'historique du stock
+ * @returns {number|undefined}
+ */
+export const manualActivityStock = (value) => {
+  if (value === null || value === undefined || value === '') return undefined
+  const number = Math.trunc(Number(value))
+  if (!Number.isFinite(number)) return undefined
+  return number < 0 ? 0 : number
+}
+
 
 /**
  * Compare deux données d'activité en messurant l'écart en % la différence absolue
