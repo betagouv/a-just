@@ -1,23 +1,47 @@
+// Couleurs de l'admin. Les noms ajoutés reprennent ceux du front (front/src/app/styles/utils.scss)
+// quand ils ne sont pas déjà pris avec une autre valeur.
+
+// Marque
 $colors-primary: #000091;
+$colors-cblue: #5151a1;
+$colors-cbluemiddle: #e3e3fd;
+$colors-bgBlueTag: #e8edff;
+$colors-bgSelectSelected: #0063cb;
+$colors-bgOptionActive: #d8e7fc;
+
+// Textes
 $colors-cblack: #1e1e1e;
+$colors-cblackdark: #161616;
+$colors-ctextDefault: #3a3a3a;
+$colors-textColorLight: #4a5568;
+$colors-cgray: #666666;
+$colors-titleSelect: #666666;
+$colors-titleInput: #666666;
+$colors-headerColor: #cecece;
+$colors-white: #ffffff;
+
+// Fonds
+$colors-bgSelect: #f6f6f6;
+$colors-hoverLightColor: #f5f5f5;
+$colors-cgrayDefault: #eeeeee;
+$colors-bgTag: #e5e5e5;
+$colors-bgProgressBar: #f5f5fe;
+$colors-darkModeBgMenu: #161616;
+
+// Bordures
+$colors-borderSelect: #eeeeee;
+$colors-lightBorder: #dddddd;
+$colors-cgraylightv3: #ddd;
+$colors-inputBorder: #8d8d8d;
+$colors-borderProgressBar: #6a6af4;
+
+// Statuts
+$colors-cgreen: #3a734f;
+$colors-cgreenlight: #e3fdeb;
 $colors-cred: #ff5655;
 $colors-creddark: #ce0500;
-$colors-cpurpledark: #855080;
-$colors-bgSelect: #f6f6f6;
-$colors-borderSelect: #eeeeee;
-$colors-darkModeBgMenu: #161616;
-$colors-headerColor: #cecece;
-$colors-titleSelect: #666666;
-$colors-white: #ffffff;
-$colors-cblue: #5151a1;
-$colors-bgTag: #e5e5e5;
-
-$colors-cgraylightv3: #ddd;
+$colors-cerror: #e1000f;
 $colors-credlight: #ffe9e9;
-$colors-lightBorder: #dddddd;
-$colors-cbluemiddle: #e3e3fd;
-$colors-bgSelectSelected: #0063cb;
-$colors-bgProgressBar: #f5f5fe;
-$colors-titleInput: #666666;
-$colors-cgrayDefault: #eeeeee;
-$colors-hoverLightColor: #f5f5f5;
+$colors-cyellowdark: #796830;
+$colors-cyellowlight: #fef6e3;
+$colors-cpurpledark: #855080;

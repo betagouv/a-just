@@ -1,0 +1,119 @@
+<div class="data-ui">
+  <div class="title">
+    <h2>Importer une liste d'activités</h2>
+    <p>L'import doit contenir une liste de contentieux et leurs stocks</p>
+  </div>
+
+  <div class="card">
+    <div class="field">
+      <label for="activities-list-backup">Sauvegarde d'activité à modifier</label>
+      <aj-autocomplete id="activities-list-backup" placeholder="Rechercher une juridiction" [options]="backups()"
+        [value]="backupId" (optionChange)="onBackupChange($event)"></aj-autocomplete>
+    </div>
+  </div>
+
+  <div class="card file-card">
+    <div class="file-info">
+      <div class="file-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          aria-hidden="true">
+          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
+          <path d="M14 3v6h6"></path>
+          <path d="M8 13h8M8 17h5"></path>
+        </svg>
+      </div>
+      @if (file) {
+      <div>
+        <div class="file-name">{{ file.name }}</div>
+        <div class="muted">{{ formatSize(file.size) }}</div>
+      </div>
+      } @else {
+      <div>
+        <label class="file-name" for="activities-list-file">Fichier à importer (.csv)</label>
+        <div class="muted">Le fichier est vérifié avant d'être importé.</div>
+      </div>
+      }
+    </div>
+    <label class="button secondary" for="activities-list-file">
+      {{ file ? 'Changer de fichier' : 'Choisir un fichier' }}
+    </label>
+    <input #fileInput id="activities-list-file" class="visually-hidden" name="file" type="file" accept=".csv"
+      [disabled]="isBusy" (change)="onFileChange(fileInput)" />
+  </div>
+
+  @if (errorMessage) {
+  <div class="info-box red-box" role="alert">{{ errorMessage }}</div>
+  }
+
+  @if (step === 'form' || step === 'checking') {
+  <div class="actions">
+    <button class="primary" type="button" [disabled]="!canCheck" (click)="onCheck()">
+      {{ step === 'checking' ? 'Vérification…' : 'Vérifier le fichier' }}
+    </button>
+  </div>
+  }
+
+  @if (step === 'clean' || (step === 'importing' && !dataIssues.length)) {
+  <div class="info-box green-box" role="status">
+    Aucun problème détecté dans le fichier. Vous pouvez lancer l'import dans {{ backupLabel }}.
+  </div>
+  }
+
+  @if (dataIssues.length && (step === 'issues' || step === 'importing')) {
+  <div class="info-box yellow-box" role="status">
+    <b>{{ dataIssues.length }} problème{{ dataIssues.length > 1 ? 's' : '' }} détecté{{ dataIssues.length > 1 ? 's' : ''
+      }}.</b>
+    Vérifiez les écarts ci-dessous avant d'importer le fichier.
+  </div>
+
+  <div class="card table-card">
+    <div class="table-head">
+      <h3>Problèmes Import Data</h3>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>TJ</th>
+            <th>Contentieux</th>
+            <th class="num">Last</th>
+            <th>Période</th>
+            <th class="num">New</th>
+            <th>Période</th>
+            <th>Type</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (elem of dataIssues; track $index) {
+          <tr>
+            <td>{{ elem.hr_backup_label }}</td>
+            <td>{{ elem.contentieux_label }}</td>
+            <td class="num">{{ elem.last }}</td>
+            <td>{{ elem.lastPeriode }}</td>
+            <td class="num">{{ elem.new }}</td>
+            <td>{{ elem.newPeriode }}</td>
+            <td>{{ elem.type }}</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+  }
+
+  @if (step === 'clean' || step === 'issues' || step === 'importing') {
+  <div class="actions">
+    <button class="secondary" type="button" [disabled]="step === 'importing'" (click)="onCancel()">Annuler</button>
+    <button class="primary" type="button" [disabled]="step === 'importing'" (click)="onImport()">
+      {{ step === 'importing' ? 'Import en cours…' : 'Importer' }}
+    </button>
+  </div>
+  }
+
+  @if (step === 'done') {
+  <div class="info-box green-box" role="status">{{ doneMessage }}</div>
+  <div class="actions">
+    <button class="primary" type="button" (click)="onNewImport()">Nouvel import</button>
+  </div>
+  }
+</div>

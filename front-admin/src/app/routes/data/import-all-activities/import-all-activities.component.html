@@ -1,4 +1,4 @@
-<div class="import-all">
+<div class="data-ui">
   <div class="title">
     <h2>Importer toutes les activités</h2>
     <p>
@@ -11,13 +11,13 @@
     @for (label of stepLabels; track label; let i = $index) {
     <li [class.done]="i < stepIndex" [class.active]="i === stepIndex">
       <span class="dot">
-        @if (i < stepIndex) {
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+        @if (i < stepIndex) { <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="3" aria-hidden="true">
           <path d="M5 12l5 5L20 7"></path>
-        </svg>
-        } @else {
-        {{ i + 1 }}
-        }
+          </svg>
+          } @else {
+          {{ i + 1 }}
+          }
       </span>
       <span class="label">{{ label }}</span>
     </li>
@@ -28,7 +28,8 @@
   <div class="card file-card" [class.hide]="step !== 'file' && step !== 'check'">
     <div class="file-info">
       <div class="file-icon">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          aria-hidden="true">
           <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
           <path d="M14 3v6h6"></path>
           <path d="M8 13h8M8 17h5"></path>
@@ -154,8 +155,7 @@
         @if (remainingMs !== null) { · Reste environ {{ formatDuration(remainingMs) }} }
       </div>
     </div>
-    <div class="progress-bar" role="progressbar" [attr.aria-valuenow]="progress" aria-valuemin="0"
-      aria-valuemax="100">
+    <div class="progress-bar" role="progressbar" [attr.aria-valuenow]="progress" aria-valuemin="0" aria-valuemax="100">
       <div class="progress-fill" [style.width.%]="progress"></div>
     </div>
     <div class="progress-counts">
@@ -189,11 +189,13 @@
   <div class="card summary">
     <div class="summary-icon" [class.ok]="!counts.error && !counts.waiting">
       @if (!counts.error && !counts.waiting) {
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+        aria-hidden="true">
         <path d="M5 12l5 5L20 7"></path>
       </svg>
       } @else {
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        aria-hidden="true">
         <path d="M12 9v4M12 17h.01"></path>
         <path d="M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path>
       </svg>
@@ -251,7 +253,8 @@
       <div class="filters">
         <button [class.selected]="filter === 'all'" (click)="filter = 'all'">Toutes ({{ courts.length }})</button>
         <button [class.selected]="filter === 'error'" (click)="filter = 'error'">Erreurs ({{ counts.error }})</button>
-        <button [class.selected]="filter === 'waiting'" (click)="filter = 'waiting'">En attente ({{ counts.waiting }})</button>
+        <button [class.selected]="filter === 'waiting'" (click)="filter = 'waiting'">En attente ({{ counts.waiting
+          }})</button>
         <button [class.selected]="filter === 'done'" (click)="filter = 'done'">Terminées ({{ counts.done }})</button>
       </div>
     </div>

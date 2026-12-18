@@ -1,4 +1,10 @@
-import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
+import {
+  Component,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  inject,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import * as FileSaver from 'file-saver';
 import { BackupInterface } from '../../../interfaces/backups.interface';
@@ -172,11 +178,7 @@ export class ImportAllActivitiesComponent implements OnInit, OnDestroy {
    */
   analyse(file: File, lines: string[], matchCount: number[]): FileAnalysis {
     const columns = this.splitCsvLine(lines[0] || '').map((c) =>
-      c
-        .replace(/ /g, '_')
-        .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
-        .toLowerCase(),
+      c.replace(/ /g, '_').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(),
     );
     const juridictionIndex = columns.indexOf('juridiction');
     const periodeIndex = columns.indexOf('periode');
@@ -389,9 +391,7 @@ export class ImportAllActivitiesComponent implements OnInit, OnDestroy {
 
   get progress() {
     const total = this.courts.length || 1;
-    return Math.round(
-      ((this.counts.done + this.counts.error) / total) * 100,
-    );
+    return Math.round(((this.counts.done + this.counts.error) / total) * 100);
   }
 
   get currentCourts() {

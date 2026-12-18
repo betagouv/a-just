@@ -1,0 +1,38 @@
+<div class="data-ui">
+  <div class="title">
+    <h2>{{ heading() }}</h2>
+    @if (description()) {
+    <p>{{ description() }}</p>
+    }
+  </div>
+
+  <div class="card form-card">
+    <div class="field juridiction">
+      <label [for]="idPrefix() + '-juridiction'">Juridiction</label>
+      <aj-autocomplete [id]="idPrefix() + '-juridiction'" placeholder="Rechercher une juridiction"
+        [options]="juridictions()" [value]="backupId" (optionChange)="onJuridictionChange($event)"></aj-autocomplete>
+    </div>
+
+    <div class="field period">
+      <span class="field-label">Période d'extraction</span>
+      <div class="dates">
+        <aj-date-select title="Début" dateType="month" [clearable]="true" [value]="monthStart" [max]="monthStop"
+          (valueChange)="onStartChange($event)"></aj-date-select>
+        <aj-date-select title="Fin" dateType="month" [clearable]="true" [value]="monthStop" [min]="monthStart"
+          (valueChange)="onStopChange($event)"></aj-date-select>
+      </div>
+    </div>
+  </div>
+
+  @if (message(); as m) {
+  <div class="info-box" [class.blue-box]="m.type === 'info'" [class.red-box]="m.type === 'error'" role="status">
+    {{ m.text }}
+  </div>
+  }
+
+  <div class="actions">
+    <button class="primary" type="button" [disabled]="!canSubmit" (click)="onSubmit()">
+      {{ loading() ? 'Préparation du fichier…' : 'Télécharger le fichier au format Excel' }}
+    </button>
+  </div>
+</div>

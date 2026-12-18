@@ -3,14 +3,10 @@ import { orderBy } from 'lodash';
 import * as FileSaver from 'file-saver';
 import * as xlsx from 'xlsx';
 import { JuridictionInterface } from '../../interfaces/juridiction';
-import { BackupInterface } from '../../interfaces/backups.interface';
-import { ActivityIssueInterface } from '../../interfaces/activity';
-import { ImportService } from '../../services/import/import.service';
 import { ExtractsDataService } from '../../services/extracts-data/extracts-data.service';
 import { HumanResourceService } from '../../services/human-resource/human-resource.service';
 import { ReferentielService } from '../../services/referentiel/referentiel.service';
-import { getMonthAndYear, getShortMonthString } from '../../utils/dates';
-import { exportFileToString } from '../../utils/file';
+import { getShortMonthString } from '../../utils/dates';
 import { CommonModule } from '@angular/common';
 import { WrapperComponent } from '../../components/wrapper/wrapper.component';
 import { ImportAllActivitiesComponent } from './import-all-activities/import-all-activities.component';
@@ -18,6 +14,13 @@ import {
   SectionNavComponent,
   SectionNavItem,
 } from '../../components/section-nav/section-nav.component';
+import { AutocompleteOption } from '../../components/autocomplete/autocomplete.component';
+import { ImportActivitiesListComponent } from './import-activities-list/import-activities-list.component';
+import {
+  PeriodExtractFormComponent,
+  PeriodExtractMessage,
+  PeriodExtractValue,
+} from './period-extract-form/period-extract-form.component';
 
 /**
  * Excel file details
@@ -28,6 +31,20 @@ const EXCEL_TYPE =
  * Excel file extension
  */
 const EXCEL_EXTENSION = '.xlsx';
+
+/**
+ * Message quand la période choisie ne contient aucune donnée
+ */
+const NO_DATA_MESSAGE =
+  'Aucune donnée pour cette juridiction sur la période sélectionée';
+
+/**
+ * Date du 1er du mois à minuit UTC, comme le renvoyait new Date('AAAA-MM')
+ * avec l'ancien champ <input type="month">
+ */
+function monthInputDate(date: Date) {
+  return new Date(Date.UTC(date.getFullYear(), date.getMonth()));
+}
 
 /**
  * Excel file headers for extract
@@ -122,6 +139,8 @@ const compareHeadersSum = [
     WrapperComponent,
     ImportAllActivitiesComponent,
     SectionNavComponent,
+    ImportActivitiesListComponent,
+    PeriodExtractFormComponent,
   ],
   templateUrl: './data.page.html',
   styleUrls: ['./data.page.scss'],
@@ -136,6 +155,12 @@ export class DataPage {
   ];
   currentSection: string = this.sections[0].id;
   juridictionList: JuridictionInterface[] = [];
+  /** Juridictions proposées dans les champs d'autocomplétion */
+  juridictionOptions: AutocompleteOption[] = [];
+  extractLoading = false;
+  extractMessage: PeriodExtractMessage | null = null;
+  compareLoading = false;
+  compareMessage: PeriodExtractMessage | null = null;
   juridictionName: string = '';
   extractBackupId: number | null = null;
   extractDateStart: Date | null = null;
@@ -145,12 +170,8 @@ export class DataPage {
   compareDateStop: Date | null = null;
   data: any = undefined;
   sumTab: any = undefined;
-  HRBackupList: BackupInterface[] = [];
-  printDataImportIssues: boolean = false;
-  dataIssues: ActivityIssueInterface[] = [];
 
   constructor(
-    private importService: ImportService,
     private extractDataService: ExtractsDataService,
     private humanResourceService: HumanResourceService,
     private referentielService: ReferentielService,
@@ -165,15 +186,16 @@ export class DataPage {
       datas.map((elem: JuridictionInterface) =>
         this.juridictionList.push(elem),
       );
+      this.juridictionOptions = this.juridictionList.map((j) => ({
+        id: j.id,
+        label: j.label,
+      }));
     });
     this.extractDataService.getJuridictionAjusted({
       dateStart: new Date(2023, 5),
       dateStop: new Date(),
     });
     this.referentielService.getReferentiels();
-    this.humanResourceService
-      .getBackupList()
-      .then((r) => (this.HRBackupList = r));
   }
 
   /**
@@ -389,18 +411,13 @@ export class DataPage {
     return obj;
   }
 
-  onExtractData(form: any) {
-    if (!form.juridiction.value) {
-      return alert('Veuillez selectionner une juridiction');
-    } else if (!form.dateStart.value) {
-      return alert('Veuillez indiquer une date de début');
-    } else if (!form.dateStop.value) {
-      return alert('Veuillez indiquer une date de fin');
-    }
+  onExtractData(value: PeriodExtractValue) {
+    this.extractMessage = null;
+    this.extractLoading = true;
 
-    this.extractBackupId = Number(form.juridiction.value);
-    this.extractDateStart = new Date(form.dateStart.value);
-    this.extractDateStop = new Date(form.dateStop.value);
+    this.extractBackupId = value.backupId;
+    this.extractDateStart = monthInputDate(value.monthStart);
+    this.extractDateStop = monthInputDate(value.monthStop);
 
     this.extractDateStop.setMonth(this.extractDateStop.getMonth() + 1);
 
@@ -491,26 +508,28 @@ export class DataPage {
             ) + EXCEL_EXTENSION,
           );
         } else {
-          return alert(
-            'Aucune donnée pour cette juridiction sur la période sélectionée',
-          );
+          this.extractMessage = { type: 'info', text: NO_DATA_MESSAGE };
         }
+      })
+      .catch(() => {
+        this.extractMessage = {
+          type: 'error',
+          text: 'La génération du fichier a échoué.',
+        };
+      })
+      .finally(() => {
+        this.extractLoading = false;
       });
   }
 
-  onCompareData(form: any) {
-    if (!form.juridiction.value) {
-      return alert('Veuillez selectionner une juridiction');
-    } else if (!form.dateStart.value) {
-      return alert('Veuiller indiquer une date de début');
-    } else if (!form.dateStop.value) {
-      return alert('Veuiller indiquer une date de fin');
-    }
+  onCompareData(value: PeriodExtractValue) {
+    this.compareMessage = null;
+    this.compareLoading = true;
 
-    const tmpDateStop = new Date(form.dateStop.value);
+    const tmpDateStop = monthInputDate(value.monthStop);
 
-    this.comapreBackupId = Number(form.juridiction.value);
-    this.compareDateStart = new Date(form.dateStart.value);
+    this.comapreBackupId = value.backupId;
+    this.compareDateStart = monthInputDate(value.monthStart);
     this.compareDateStop = new Date(
       tmpDateStop.getFullYear(),
       tmpDateStop.getMonth() + 1,
@@ -605,68 +624,17 @@ export class DataPage {
             ) + EXCEL_EXTENSION,
           );
         } else {
-          return alert(
-            'Aucune donnée pour cette juridiction sur la période sélectionée',
-          );
+          this.compareMessage = { type: 'info', text: NO_DATA_MESSAGE };
         }
+      })
+      .catch(() => {
+        this.compareMessage = {
+          type: 'error',
+          text: 'La génération du fichier a échoué.',
+        };
+      })
+      .finally(() => {
+        this.compareLoading = false;
       });
-  }
-
-  async onSendActivity(form: any, force: boolean = false) {
-    const backupId = form.backupId.value;
-    const file = form.file.files[0];
-
-    if (!file) {
-      alert('Vous devez saisir un fichier !');
-      return;
-    }
-
-    const fileToString = await exportFileToString(file);
-
-    if (!force) {
-      this.importService
-        .checkDataBeforeImportOne({ file: fileToString, backupId })
-        .then((response: any) => {
-          let to_warn = response.data.to_warn;
-          //console.log('to_warn:', to_warn);
-
-          if (to_warn.length === 0) {
-            if (confirm('Aucun Problème détecté ! Importer ?')) {
-              this.importService
-                .importActivities({ file: fileToString, backupId })
-                .then(() => {
-                  alert('OK !');
-                  form.reset();
-                  this.onCancelDataImport();
-                });
-            }
-          } else {
-            const tmp = to_warn.map((elem: any) => {
-              return {
-                ...elem,
-                lastPeriode: getMonthAndYear(elem.lastPeriode),
-                newPeriode: getMonthAndYear(elem.newPeriode),
-              };
-            });
-            to_warn = tmp;
-            alert('Problèmes détectés !');
-            this.dataIssues = to_warn;
-            this.printDataImportIssues = true;
-          }
-        });
-    } else {
-      this.importService
-        .importActivities({ file: fileToString, backupId })
-        .then(() => {
-          alert('OK !');
-          form.reset();
-          this.onCancelDataImport();
-        });
-    }
-  }
-
-  onCancelDataImport() {
-    this.dataIssues = [];
-    this.printDataImportIssues = false;
   }
 }

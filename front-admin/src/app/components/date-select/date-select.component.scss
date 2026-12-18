@@ -1,0 +1,95 @@
+@use "../../styles/utils.scss" as utils;
+@use "../../styles/animations.scss" as animations;
+
+:host {
+  display: block;
+  border-radius: 8px;
+  background-color: utils.$colors-bgSelect;
+  border: 1px solid utils.$colors-borderSelect;
+  padding: 4px 8px;
+  position: relative;
+  cursor: pointer;
+  margin: auto 0;
+  height: 55px;
+  transition: all animations.$duration-normal animations.$ease-default;
+
+  &:hover {
+    background-color: utils.$colors-bgTag;
+  }
+
+  &.not-read-only {
+    cursor: not-allowed !important;
+  }
+
+  &.read-only {
+    cursor: inherit;
+    opacity: 0.7;
+  }
+
+  p.title-select {
+    color: utils.$colors-titleSelect;
+    white-space: nowrap;
+    margin-right: 28px;
+    font-size: 14px;
+  }
+
+  div {
+    display: flex;
+    align-items: center;
+
+    p {
+      white-space: nowrap;
+      flex: 1;
+      font-weight: bold;
+      height: 24px;
+      width: 100px;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+
+    mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+      margin-left: 8px;
+
+      &.left {
+        margin-left: 0;
+        margin-right: 8px;
+      }
+    }
+  }
+
+  input {
+    width: 0;
+    height: 0;
+    display: block;
+    position: relative;
+    left: -5px;
+    padding: 0;
+    border: 0;
+  }
+
+  input.manual-input {
+    flex: 1;
+    width: 100px;
+    height: 24px;
+    display: block;
+    position: static;
+    left: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    outline: none;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: bold;
+    color: utils.$colors-cblack;
+
+    &::placeholder {
+      font-weight: normal;
+      color: utils.$colors-cgray;
+    }
+  }
+
+}
