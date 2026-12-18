@@ -1,0 +1,56 @@
+@use '../../styles/utils.scss' as utils;
+
+// Carte, bouton et texte gris viennent de styles/ui.scss (.card, .button, .muted) : le composant
+// est posé dans un bloc .aj-ui avec la classe "card".
+
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.file-info {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.file-icon {
+  width: 44px;
+  height: 44px;
+  background: utils.$colors-cbluemiddle;
+  color: utils.$colors-primary;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.file-name {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: utils.$colors-cblackdark;
+}
+
+label.button.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+// Le vrai champ fichier est masqué : son focus clavier s'affiche sur le label qui sert de bouton
+label.button:has(~ input[type='file']:focus-visible) {
+  outline: 1px auto Highlight;
+  outline: 1px auto -webkit-focus-ring-color;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -143,7 +143,6 @@ const compareHeadersSum = [
     PeriodExtractFormComponent,
   ],
   templateUrl: './data.page.html',
-  styleUrls: ['./data.page.scss'],
 })
 export class DataPage {
   /** Sections of the page, shown one at a time through the section nav */
@@ -151,7 +150,7 @@ export class DataPage {
     { id: 'all-activities', label: 'Toutes les activités' },
     { id: 'activities-list', label: "Liste d'activités" },
     { id: 'data-extractor', label: 'Extracteur de données' },
-    { id: 'comparatif', label: 'Comparatif A-just / Pharos / TJ' },
+    { id: 'comparatif', label: 'Comparatif A-Just / Pharos / TJ' },
   ];
   currentSection: string = this.sections[0].id;
   juridictionList: JuridictionInterface[] = [];

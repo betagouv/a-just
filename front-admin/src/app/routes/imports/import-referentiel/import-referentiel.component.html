@@ -1,0 +1,106 @@
+<div class="aj-ui">
+  <div class="title">
+    <h2>Importer le référentiel</h2>
+    <p>Liste des contentieux de niveau 3 et 4 et des indisponibilités (fichier CSV, séparateur « ; »)</p>
+  </div>
+
+  <aj-import-steps [current]="stepIndex"></aj-import-steps>
+
+  <div class="alert error">
+    <span class="tag">IRRÉVERSIBLE</span>
+    <div>
+      <div class="alert-title">L'import remplace le référentiel actuel</div>
+      <div class="alert-body">Les ventilations des agents concernés devront être ressaisies.</div>
+    </div>
+  </div>
+
+  @if (step === 'file' || step === 'check') {
+  <aj-file-card class="card" inputId="import-referentiel-file" [disabled]="confirming"
+    hint="Choisissez un fichier pour voir son contenu avant l'import." [fileName]="file?.name ?? null"
+    [details]="fileDetails" (fileSelect)="onFileChange($event)"></aj-file-card>
+  }
+
+  <!-- Étape 2 : vérification et confirmation -->
+  @if (step === 'check') {
+  @if (!lines) {
+  <div class="info-box red-box" role="alert">Le fichier ne contient aucune ligne de référentiel.</div>
+  }
+
+  @if (confirming) {
+  <div class="card">
+    <h3>Confirmer le remplacement du référentiel ?</h3>
+    <p class="muted">
+      Les {{ lines.toLocaleString('fr-FR') }} lignes de « {{ file?.name }} » vont remplacer le référentiel actuel.
+      Cette action ne peut pas être annulée.
+    </p>
+  </div>
+  <div class="actions">
+    <button class="secondary" type="button" (click)="confirming = false">Retour</button>
+    <button class="primary danger" type="button" (click)="onConfirm()">Confirmer le remplacement du référentiel</button>
+  </div>
+  } @else {
+  <div class="actions">
+    <button class="secondary" type="button" (click)="onReset()">Annuler</button>
+    <button class="primary" type="button" [disabled]="!lines" (click)="confirming = true">Remplacer le
+      référentiel</button>
+  </div>
+  }
+  }
+
+  <!-- Étape 3 : import -->
+  @if (step === 'run') {
+  <div class="card progress-card">
+    <div class="progress-head">
+      <div class="progress-title">Import du référentiel en cours…</div>
+      <div class="muted">Écoulé {{ formatDuration(elapsedMs) }}</div>
+    </div>
+    <div class="progress-bar indeterminate" role="progressbar" aria-label="Import en cours">
+      <div class="progress-fill"></div>
+    </div>
+    <div class="info-box yellow-box"><b>Gardez cette page ouverte</b> jusqu'à la fin de l'import.</div>
+  </div>
+  }
+
+  <!-- Étape 4 : récapitulatif -->
+  @if (step === 'done') {
+  <aj-import-summary class="card summary" [ok]="!errorMessage"
+    [heading]="errorMessage ? 'Import en erreur' : 'Référentiel importé'">
+    @if (errorMessage) {
+    {{ errorMessage }}
+    } @else {
+    {{ lines.toLocaleString('fr-FR') }} lignes importées en {{ formatDuration(elapsedMs) }}.
+    }
+  </aj-import-summary>
+
+  @if (report) {
+  <div class="kpis four">
+    <div class="card kpi">
+      <div class="kpi-label">Contentieux créés</div>
+      <div class="kpi-value" [class.muted-value]="!report.created">{{ report.created }}</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-label">Contentieux modifiés</div>
+      <div class="kpi-value" [class.muted-value]="!report.updated">{{ report.updated }}</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-label">Contentieux supprimés</div>
+      <div class="kpi-value" [class.muted-value]="!report.deleted">{{ report.deleted }}</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-label">Agents impactés</div>
+      <div class="kpi-value" [class.red]="report.persons > 0" [class.muted-value]="!report.persons">
+        {{ report.persons }}
+      </div>
+      <div class="muted small">ventilations à ressaisir</div>
+    </div>
+  </div>
+  }
+
+  <div class="actions">
+    @if (reportUrl) {
+    <a class="button secondary" [href]="reportUrl" target="_blank" rel="noopener">Ouvrir le rapport détaillé</a>
+    }
+    <button class="primary" type="button" (click)="onReset()">Nouvel import</button>
+  </div>
+  }
+</div>

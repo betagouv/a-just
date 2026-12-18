@@ -1,4 +1,4 @@
-<div class="data-ui">
+<div class="aj-ui">
   <div class="title">
     <h2>Importer une liste d'activités</h2>
     <p>L'import doit contenir une liste de contentieux et leurs stocks</p>
@@ -12,34 +12,9 @@
     </div>
   </div>
 
-  <div class="card file-card">
-    <div class="file-info">
-      <div class="file-icon">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          aria-hidden="true">
-          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
-          <path d="M14 3v6h6"></path>
-          <path d="M8 13h8M8 17h5"></path>
-        </svg>
-      </div>
-      @if (file) {
-      <div>
-        <div class="file-name">{{ file.name }}</div>
-        <div class="muted">{{ formatSize(file.size) }}</div>
-      </div>
-      } @else {
-      <div>
-        <label class="file-name" for="activities-list-file">Fichier à importer (.csv)</label>
-        <div class="muted">Le fichier est vérifié avant d'être importé.</div>
-      </div>
-      }
-    </div>
-    <label class="button secondary" for="activities-list-file">
-      {{ file ? 'Changer de fichier' : 'Choisir un fichier' }}
-    </label>
-    <input #fileInput id="activities-list-file" class="visually-hidden" name="file" type="file" accept=".csv"
-      [disabled]="isBusy" (change)="onFileChange(fileInput)" />
-  </div>
+  <aj-file-card class="card" inputId="activities-list-file" hint="Le fichier est vérifié avant d'être importé."
+    [fileName]="file?.name ?? null" [details]="file ? formatSize(file.size) : null" [disabled]="isBusy"
+    (fileSelect)="onFileChange($event)"></aj-file-card>
 
   @if (errorMessage) {
   <div class="info-box red-box" role="alert">{{ errorMessage }}</div>

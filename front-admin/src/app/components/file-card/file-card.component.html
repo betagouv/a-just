@@ -1,0 +1,30 @@
+<div class="file-info">
+  <div class="file-icon">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+      aria-hidden="true">
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
+      <path d="M14 3v6h6"></path>
+      <path d="M8 13h8M8 17h5"></path>
+    </svg>
+  </div>
+  @if (fileName()) {
+  <div>
+    <div class="file-name">{{ fileName() }}</div>
+    @if (details()) {
+    <div class="muted">{{ details() }}</div>
+    }
+  </div>
+  } @else {
+  <div>
+    <label class="file-name" [for]="inputId()">{{ label() }}</label>
+    @if (hint()) {
+    <div class="muted">{{ hint() }}</div>
+    }
+  </div>
+  }
+</div>
+<label class="button secondary" [class.disabled]="disabled()" [for]="inputId()">
+  {{ fileName() ? 'Changer de fichier' : 'Choisir un fichier' }}
+</label>
+<input #fileInput class="visually-hidden" type="file" [id]="inputId()" [accept]="accept()" [disabled]="disabled()"
+  (change)="onChange(fileInput)" />

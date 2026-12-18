@@ -1,0 +1,454 @@
+@use 'utils.scss' as utils;
+@use 'animations.scss' as animations;
+@use 'shadows.scss' as shadows;
+
+// Interface commune des pages de l'admin (cartes, champs, boutons, messages, indicateurs, suivi d'import, tableaux).
+// Chargé une seule fois en global depuis styles.scss et limité aux blocs .aj-ui : des noms comme .card ou
+// .primary existent déjà sur d'autres pages et ne doivent pas être touchés.
+
+.aj-ui {
+  font-family: 'Marianne', Arial, sans-serif;
+  color: utils.$colors-ctextDefault;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1120px;
+  margin-bottom: 30px;
+
+  h2 {
+    margin: 0 0 4px;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: utils.$colors-cblackdark;
+  }
+
+  .title p {
+    color: utils.$colors-cgray;
+  }
+
+  .muted {
+    color: utils.$colors-cgray;
+    font-size: 13px;
+
+    &.small {
+      font-size: 12px;
+      margin-top: 2px;
+    }
+  }
+
+  .card {
+    background: utils.$colors-white;
+    border: 1px solid utils.$colors-lightBorder;
+    padding: 16px 18px;
+    box-shadow: shadows.$shadow-card;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+
+    >label,
+    .field-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: utils.$colors-cblackdark;
+    }
+  }
+
+  // Boutons : bords droits, comme le front
+  button,
+  a.button,
+  label.button {
+    font-family: inherit;
+    text-decoration: none;
+    font-size: 14px;
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 0;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    transition: background-color animations.$duration-normal animations.$ease-secondary;
+
+    &.primary {
+      border: 1px solid utils.$colors-primary;
+      background: utils.$colors-primary;
+      color: utils.$colors-white;
+      font-weight: 600;
+
+      &:hover:not([disabled]) {
+        background: utils.$colors-cblue;
+        border-color: utils.$colors-cblue;
+      }
+
+      &.danger {
+        border-color: utils.$colors-cerror;
+        background: utils.$colors-cerror;
+
+        &:hover:not([disabled]) {
+          background: utils.$colors-creddark;
+          border-color: utils.$colors-creddark;
+        }
+      }
+    }
+
+    &.secondary {
+      border: 1px solid utils.$colors-primary;
+      background: utils.$colors-white;
+      color: utils.$colors-primary;
+
+      &:hover:not([disabled]) {
+        background: utils.$colors-bgBlueTag;
+      }
+
+      &.danger {
+        border-color: utils.$colors-cerror;
+        color: utils.$colors-cerror;
+
+        &:hover:not([disabled]) {
+          background: utils.$colors-credlight;
+        }
+      }
+    }
+
+    &.link {
+      border: 0;
+      background: none;
+      padding: 0;
+      min-height: 0;
+      color: utils.$colors-primary;
+      text-decoration: underline;
+      font-size: 13px;
+    }
+
+    &[disabled] {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: flex-end;
+  }
+
+  .info-box {
+    padding: 10px 12px;
+    font-size: 13px;
+    box-shadow: shadows.$shadow-card;
+
+    &.blue-box {
+      background: utils.$colors-cbluemiddle;
+      color: utils.$colors-primary;
+    }
+
+    &.yellow-box {
+      background: utils.$colors-cyellowlight;
+      color: utils.$colors-cyellowdark;
+    }
+
+    &.green-box {
+      background: utils.$colors-cgreenlight;
+      color: utils.$colors-cgreen;
+    }
+
+    &.red-box {
+      background: utils.$colors-credlight;
+      color: utils.$colors-cerror;
+    }
+  }
+
+  .table-card {
+    padding: 0;
+
+    .table-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 16px;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      max-height: 520px;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      font-size: 12px;
+      font-weight: 700;
+      color: utils.$colors-textColorLight;
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid utils.$colors-lightBorder;
+      background: utils.$colors-bgSelect;
+    }
+
+    td {
+      font-size: 13px;
+      color: utils.$colors-ctextDefault;
+      padding: 10px 12px;
+      border-bottom: 1px solid utils.$colors-cgrayDefault;
+      vertical-align: middle;
+    }
+
+    .num {
+      text-align: right;
+    }
+  }
+
+  .green {
+    color: utils.$colors-cgreen;
+  }
+
+  .red {
+    color: utils.$colors-cerror;
+  }
+
+  .blue {
+    color: utils.$colors-primary;
+  }
+
+  // Indicateurs chiffrés
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+
+    &.four {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    @media (max-width: 900px) {
+
+      &,
+      &.four {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  }
+
+  .kpi {
+    .kpi-label {
+      font-size: 12px;
+      color: utils.$colors-cgray;
+      font-weight: 500;
+    }
+
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 700;
+      margin-top: 6px;
+      color: utils.$colors-cblackdark;
+
+      &.green {
+        color: utils.$colors-cgreen;
+      }
+
+      &.red {
+        color: utils.$colors-cerror;
+      }
+
+      &.muted-value {
+        color: utils.$colors-cgray;
+      }
+    }
+  }
+
+  // Points à vérifier
+  .alerts {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .alert {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 12px;
+    box-shadow: shadows.$shadow-card;
+
+    .tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: utils.$colors-white;
+      white-space: nowrap;
+    }
+
+    .alert-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: utils.$colors-ctextDefault;
+    }
+
+    .alert-body {
+      font-size: 13px;
+      color: utils.$colors-textColorLight;
+      margin-top: 2px;
+    }
+
+    &.error {
+      background: utils.$colors-credlight;
+
+      .tag {
+        color: utils.$colors-cerror;
+      }
+    }
+
+    &.warning {
+      background: utils.$colors-cyellowlight;
+
+      .tag {
+        color: utils.$colors-cyellowdark;
+      }
+    }
+  }
+
+  // Suivi d'un import en cours
+  .progress-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .progress-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .progress-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: utils.$colors-cblackdark;
+  }
+
+  .progress-bar {
+    position: relative;
+    height: 10px;
+    background: utils.$colors-bgProgressBar;
+    border: 1px solid utils.$colors-borderProgressBar;
+    border-radius: 99px;
+    overflow: hidden;
+
+    .progress-fill {
+      height: 100%;
+      background: utils.$colors-primary;
+      transition: width animations.$duration-medium animations.$ease-secondary;
+    }
+
+    // Durée inconnue : la barre défile en continu
+    &.indeterminate .progress-fill {
+      position: absolute;
+      width: 30%;
+      animation: aj-ui-indeterminate 1.4s animations.$ease-default infinite;
+    }
+  }
+
+  .progress-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    font-size: 13px;
+    color: utils.$colors-textColorLight;
+  }
+
+  // Récapitulatif en fin d'import
+  .summary {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+
+    .summary-icon {
+      flex: none;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: utils.$colors-cyellowlight;
+      color: utils.$colors-cyellowdark;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      &.ok {
+        background: utils.$colors-cgreenlight;
+        color: utils.$colors-cgreen;
+      }
+
+      &.error {
+        background: utils.$colors-credlight;
+        color: utils.$colors-cerror;
+      }
+    }
+
+    .summary-text {
+      font-size: 14px;
+      color: utils.$colors-textColorLight;
+      margin-top: 4px;
+    }
+  }
+
+  // Pastilles de statut
+  .status {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 4px;
+    white-space: nowrap;
+
+    &.done {
+      background: utils.$colors-cgreenlight;
+      color: utils.$colors-cgreen;
+    }
+
+    &.running {
+      background: utils.$colors-cbluemiddle;
+      color: utils.$colors-primary;
+    }
+
+    &.waiting {
+      background: utils.$colors-bgTag;
+      color: utils.$colors-cblackdark;
+    }
+
+    &.error {
+      background: utils.$colors-credlight;
+      color: utils.$colors-cerror;
+    }
+  }
+}
+
+@keyframes aj-ui-indeterminate {
+  from {
+    left: -30%;
+  }
+
+  to {
+    left: 100%;
+  }
+}

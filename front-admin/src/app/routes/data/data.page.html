@@ -1,20 +1,20 @@
 <aj-wrapper title="Analyse de données">
 
-  <nav aj-section-nav class="data-sections" aria-label="Sections de l'analyse de données" [items]="sections"
-    [current]="currentSection" (sectionSelect)="currentSection = $event"></nav>
+  <nav aj-section-nav aria-label="Sections de l'analyse de données" [items]="sections" [current]="currentSection"
+    (sectionSelect)="currentSection = $event"></nav>
 
   <!-- Panels stay mounted (hidden, not destroyed) so a running import or a filled form survives a section change -->
-  <div class="section" id="all-activities" role="region" aria-label="Toutes les Activités"
+  <div id="all-activities" role="region" aria-label="Toutes les Activités"
     [hidden]="currentSection !== 'all-activities'">
     <aj-import-all-activities></aj-import-all-activities>
   </div>
 
-  <div class="section" id="activities-list" role="region" aria-label="Liste d'activités"
+  <div id="activities-list" role="region" aria-label="Liste d'activités"
     [hidden]="currentSection !== 'activities-list'">
     <aj-import-activities-list [backups]="juridictionOptions"></aj-import-activities-list>
   </div>
 
-  <div class="section" id="data-extractor" role="region" aria-label="Extracteur de données"
+  <div id="data-extractor" role="region" aria-label="Extracteur de données"
     [hidden]="currentSection !== 'data-extractor'">
     <aj-period-extract-form idPrefix="data-extractor" heading="Extracteur de données"
       description="Télécharge les entrées, sorties et stocks logiciel et A-JUSTés d'une juridiction, mois par mois."
@@ -22,9 +22,9 @@
       (download)="onExtractData($event)"></aj-period-extract-form>
   </div>
 
-  <div class="section" id="comparatif" role="region" aria-label="Comparatif A-just / Pharos / TJ"
+  <div id="comparatif" role="region" aria-label="Comparatif A-Just / Pharos / TJ"
     [hidden]="currentSection !== 'comparatif'">
-    <aj-period-extract-form idPrefix="comparatif" heading="Comparatif A-just / Pharos / TJ"
+    <aj-period-extract-form idPrefix="comparatif" heading="Comparatif A-Just / Pharos / TJ"
       description="Télécharge un fichier Excel à compléter avec les chiffres Pharos et TJ pour les comparer à A-JUST."
       [juridictions]="juridictionOptions" [loading]="compareLoading" [message]="compareMessage"
       (download)="onCompareData($event)"></aj-period-extract-form>

@@ -1,70 +1,27 @@
 import { Component } from '@angular/core';
-import * as _ from 'lodash';
-import { BackupInterface } from '../../interfaces/backups.interface';
-import { ImportService } from '../../services/import/import.service';
-import { HumanResourceService } from '../../services/human-resource/human-resource.service';
-import { exportFileToString } from '../../utils/file';
 import { WrapperComponent } from '../../components/wrapper/wrapper.component';
+import {
+  SectionNavComponent,
+  SectionNavItem,
+} from '../../components/section-nav/section-nav.component';
+import { ImportAgentsComponent } from './import-agents/import-agents.component';
+import { ImportReferentielComponent } from './import-referentiel/import-referentiel.component';
 
 @Component({
   standalone: true,
-  imports: [WrapperComponent],
+  imports: [
+    WrapperComponent,
+    SectionNavComponent,
+    ImportAgentsComponent,
+    ImportReferentielComponent,
+  ],
   templateUrl: './imports.page.html',
-  styleUrls: ['./imports.page.scss'],
 })
 export class ImportsPage {
-  HRBackupList: BackupInterface[] = [];
-
-  constructor(
-    private importService: ImportService,
-    private humanResourceService: HumanResourceService,
-  ) {}
-
-  ngOnInit() {
-    this.onLoad();
-  }
-
-  onLoad() {
-    this.humanResourceService
-      .getBackupList()
-      .then((r) => (this.HRBackupList = r));
-  }
-
-  async onSendReferentiel(refDom: any) {
-    if (refDom.files.length === 0) {
-      alert('Vous devez saisir une fichier !');
-      return;
-    }
-
-    if (!confirm('Confirmer la modification du référentiel ?')) {
-      return;
-    }
-
-    this.importService
-      .importReferentiel(await exportFileToString(refDom.files[0]))
-      .then((url) => {
-        refDom.value = '';
-        // @ts-ignore
-        window.open(url, '_blank').focus();
-      });
-  }
-
-  async onSendHR(form: any) {
-    const file = form.file.files[0];
-
-    if (!file) {
-      alert('Vous devez saisir une fichier !');
-      return;
-    }
-
-    const options = {
-      file: await exportFileToString(file),
-    };
-
-    this.importService.importHR(options).then(() => {
-      alert('OK !');
-      form.reset();
-      this.onLoad();
-    });
-  }
+  /** Sections of the page, shown one at a time through the section nav */
+  readonly sections: readonly SectionNavItem[] = [
+    { id: 'agents', label: "Liste d'agents" },
+    { id: 'referentiel', label: 'Référentiel' },
+  ];
+  currentSection: string = this.sections[0].id;
 }

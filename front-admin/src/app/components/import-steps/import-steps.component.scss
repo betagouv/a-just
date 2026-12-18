@@ -1,0 +1,63 @@
+@use '../../styles/utils.scss' as utils;
+@use '../../styles/shadows.scss' as shadows;
+
+:host {
+  display: block;
+}
+
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 12px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  border: 1px solid utils.$colors-lightBorder;
+  background: utils.$colors-white;
+  box-shadow: shadows.$shadow-card;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: utils.$colors-cgray;
+
+  &:not(:last-child)::after {
+    content: '';
+    width: 40px;
+    height: 1px;
+    background: utils.$colors-lightBorder;
+    margin-left: 4px;
+  }
+
+  &.active {
+    color: utils.$colors-cblackdark;
+    font-weight: 700;
+
+    .dot {
+      background: utils.$colors-primary;
+      color: utils.$colors-white;
+    }
+  }
+
+  &.done .dot {
+    background: utils.$colors-cgreen;
+    color: utils.$colors-white;
+  }
+}
+
+.dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: utils.$colors-cgrayDefault;
+  color: utils.$colors-cgray;
+}

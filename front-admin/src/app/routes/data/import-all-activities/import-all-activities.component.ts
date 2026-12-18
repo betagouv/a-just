@@ -11,6 +11,11 @@ import { BackupInterface } from '../../../interfaces/backups.interface';
 import { ImportService } from '../../../services/import/import.service';
 import { HumanResourceService } from '../../../services/human-resource/human-resource.service';
 import { exportFileToString } from '../../../utils/file';
+import { formatDuration, formatSize } from '../../../utils/format';
+import { normalizeCsvHeader, splitCsvLine } from '../../../utils/csv';
+import { FileCardComponent } from '../../../components/file-card/file-card.component';
+import { ImportStepsComponent } from '../../../components/import-steps/import-steps.component';
+import { ImportSummaryComponent } from '../../../components/import-summary/import-summary.component';
 
 /**
  * Nombre de juridictions envoyées en même temps au serveur
@@ -72,7 +77,12 @@ interface FileAnalysis {
 @Component({
   selector: 'aj-import-all-activities',
   standalone: true,
-  imports: [CommonModule],
+  imports: [
+    CommonModule,
+    FileCardComponent,
+    ImportStepsComponent,
+    ImportSummaryComponent,
+  ],
   templateUrl: './import-all-activities.component.html',
   styleUrls: ['./import-all-activities.component.scss'],
 })
@@ -81,7 +91,7 @@ export class ImportAllActivitiesComponent implements OnInit, OnDestroy {
   humanResourceService = inject(HumanResourceService);
 
   readonly concurrency = CONCURRENCY;
-  readonly stepLabels = ['Fichier', 'Vérification', 'Import', 'Récapitulatif'];
+  readonly formatDuration = formatDuration;
 
   HRBackupList: BackupInterface[] = [];
   step: Step = 'file';
@@ -128,11 +138,7 @@ export class ImportAllActivitiesComponent implements OnInit, OnDestroy {
    * Lecture et découpage du fichier : même règle qu'avant, une ligne va à chaque
    * juridiction dont le nom apparaît dans la ligne, et l'entête est remise en tête.
    */
-  async onFileChange(input: HTMLInputElement) {
-    const file = input.files?.[0];
-    if (!file) {
-      return;
-    }
+  async onFileChange(file: File) {
 
     this.isAnalysing = true;
     const fileToString = await exportFileToString(file);
@@ -177,9 +183,7 @@ export class ImportAllActivitiesComponent implements OnInit, OnDestroy {
    * Statistiques affichées avant l'import (calculées dans le navigateur uniquement)
    */
   analyse(file: File, lines: string[], matchCount: number[]): FileAnalysis {
-    const columns = this.splitCsvLine(lines[0] || '').map((c) =>
-      c.replace(/ /g, '_').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(),
-    );
+    const columns = splitCsvLine(lines[0] || '').map(normalizeCsvHeader);
     const juridictionIndex = columns.indexOf('juridiction');
     const periodeIndex = columns.indexOf('periode');
     const unknownNames = new Set<string>();
@@ -192,7 +196,7 @@ export class ImportAllActivitiesComponent implements OnInit, OnDestroy {
     for (let i = 1; i < lines.length; i++) {
       if (lines[i].trim() === '') continue;
       totalLines++;
-      const cells = this.splitCsvLine(lines[i]);
+      const cells = splitCsvLine(lines[i]);
 
       if (matchCount[i] === 0) {
         unmatchedLines++;
@@ -228,11 +232,19 @@ export class ImportAllActivitiesComponent implements OnInit, OnDestroy {
     };
   }
 
-  splitCsvLine(line: string) {
-    return line
-      .replace(/\r$/, '')
-      .split(',')
-      .map((cell) => cell.trim().replace(/^"(.*)"$/, '$1'));
+  /**
+   * Taille et nombre de lignes du fichier analysé
+   */
+  get fileDetails() {
+    if (!this.analysis) return null;
+    return `${formatSize(this.analysis.fileSize)} · ${this.analysis.totalLines.toLocaleString('fr-FR')} lignes`;
+  }
+
+  get summaryHeading() {
+    const { error, waiting } = this.counts;
+    if (waiting) return 'Import arrêté';
+    if (error) return `Import terminé avec ${error} erreur${error > 1 ? 's' : ''}`;
+    return 'Import terminé';
   }
 
   get linesToImport() {
@@ -350,10 +362,7 @@ export class ImportAllActivitiesComponent implements OnInit, OnDestroy {
   /**
    * Retour à l'étape fichier
    */
-  onReset(input?: HTMLInputElement) {
-    if (input) {
-      input.value = '';
-    }
+  onReset() {
     this.step = 'file';
     this.analysis = null;
     this.courts = [];
@@ -430,25 +439,6 @@ export class ImportAllActivitiesComponent implements OnInit, OnDestroy {
       done: 'Terminé',
       error: 'Erreur',
     }[status];
-  }
-
-  formatDuration(ms: number | null) {
-    if (ms === null) return '';
-    const seconds = Math.round(ms / 1000);
-    if (seconds < 60) {
-      return ms < 10000
-        ? (ms / 1000).toFixed(1).replace('.', ',') + ' s'
-        : seconds + ' s';
-    }
-    const minutes = Math.floor(seconds / 60);
-    return `${minutes} min ${String(seconds % 60).padStart(2, '0')} s`;
-  }
-
-  formatSize(bytes: number) {
-    if (bytes < 1024 * 1024) {
-      return Math.max(1, Math.round(bytes / 1024)) + ' Ko';
-    }
-    return (bytes / 1024 / 1024).toFixed(1).replace('.', ',') + ' Mo';
   }
 
   /**

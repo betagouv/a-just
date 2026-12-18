@@ -1,4 +1,4 @@
-<div class="data-ui">
+<div class="aj-ui">
   <div class="title">
     <h2>Importer toutes les activités</h2>
     <p>
@@ -7,58 +7,12 @@
     </p>
   </div>
 
-  <ol class="steps">
-    @for (label of stepLabels; track label; let i = $index) {
-    <li [class.done]="i < stepIndex" [class.active]="i === stepIndex">
-      <span class="dot">
-        @if (i < stepIndex) { <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="3" aria-hidden="true">
-          <path d="M5 12l5 5L20 7"></path>
-          </svg>
-          } @else {
-          {{ i + 1 }}
-          }
-      </span>
-      <span class="label">{{ label }}</span>
-    </li>
-    }
-  </ol>
+  <aj-import-steps [current]="stepIndex"></aj-import-steps>
 
   <!-- Étape 1 : fichier -->
-  <div class="card file-card" [class.hide]="step !== 'file' && step !== 'check'">
-    <div class="file-info">
-      <div class="file-icon">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          aria-hidden="true">
-          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
-          <path d="M14 3v6h6"></path>
-          <path d="M8 13h8M8 17h5"></path>
-        </svg>
-      </div>
-      @if (analysis) {
-      <div>
-        <div class="file-name">{{ analysis.fileName }}</div>
-        <div class="muted">
-          {{ formatSize(analysis.fileSize) }} ·
-          {{ analysis.totalLines | number: '1.0-0' : 'fr' }} lignes
-        </div>
-      </div>
-      } @else {
-      <div>
-        <label class="file-name" for="import-all-file">Fichier à importer (.csv)</label>
-        <div class="muted">
-          @if (isAnalysing) { Analyse du fichier… } @else { Choisissez un
-          fichier pour voir son contenu avant l'import. }
-        </div>
-      </div>
-      }
-    </div>
-    <label class="button secondary" for="import-all-file">
-      {{ analysis ? 'Changer de fichier' : 'Choisir un fichier' }}
-    </label>
-    <input #fileInput id="import-all-file" class="visually-hidden" name="file" type="file" accept=".csv"
-      (change)="onFileChange(fileInput)" />
-  </div>
+  <aj-file-card class="card" inputId="import-all-file" [class.hide]="step !== 'file' && step !== 'check'"
+    [hint]="isAnalysing ? 'Analyse du fichier…' : 'Choisissez un fichier pour voir son contenu avant l\'import.'"
+    [fileName]="analysis?.fileName ?? null" [details]="fileDetails" (fileSelect)="onFileChange($event)"></aj-file-card>
 
   <!-- Étape 2 : vérification -->
   @if (step === 'check' && analysis) {
@@ -135,7 +89,7 @@
   }
 
   <div class="actions">
-    <button class="secondary" (click)="onReset(fileInput)">Annuler</button>
+    <button class="secondary" (click)="onReset()">Annuler</button>
     <button class="primary" [disabled]="!courts.length" (click)="onStart()">
       Lancer l'import de {{ courts.length }} juridiction{{ courts.length > 1 ? 's' : '' }}
     </button>
@@ -186,42 +140,15 @@
     }
   </div>
   } @else {
-  <div class="card summary">
-    <div class="summary-icon" [class.ok]="!counts.error && !counts.waiting">
-      @if (!counts.error && !counts.waiting) {
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
-        aria-hidden="true">
-        <path d="M5 12l5 5L20 7"></path>
-      </svg>
-      } @else {
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-        aria-hidden="true">
-        <path d="M12 9v4M12 17h.01"></path>
-        <path d="M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path>
-      </svg>
-      }
-    </div>
-    <div>
-      <div class="progress-title">
-        @if (!counts.error && !counts.waiting) {
-        Import terminé
-        } @else if (counts.waiting) {
-        Import arrêté
-        } @else {
-        Import terminé avec {{ counts.error }} erreur{{ counts.error > 1 ? 's' : '' }}
-        }
-      </div>
-      <div class="summary-text">
-        {{ counts.done }} juridiction{{ counts.done > 1 ? 's' : '' }} importée{{ counts.done > 1 ? 's' : '' }}
-        sur {{ courts.length }} en {{ formatDuration(elapsedMs) }}.
-        @if (counts.waiting > 1) {
-        {{ counts.waiting }} juridictions n'ont pas été envoyées.
-        } @else if (counts.waiting === 1) {
-        1 juridiction n'a pas été envoyée.
-        }
-      </div>
-    </div>
-  </div>
+  <aj-import-summary class="card summary" [ok]="!counts.error && !counts.waiting" [heading]="summaryHeading">
+    {{ counts.done }} juridiction{{ counts.done > 1 ? 's' : '' }} importée{{ counts.done > 1 ? 's' : '' }}
+    sur {{ courts.length }} en {{ formatDuration(elapsedMs) }}.
+    @if (counts.waiting > 1) {
+    {{ counts.waiting }} juridictions n'ont pas été envoyées.
+    } @else if (counts.waiting === 1) {
+    1 juridiction n'a pas été envoyée.
+    }
+  </aj-import-summary>
 
   <div class="kpis four">
     <div class="card kpi">
@@ -318,7 +245,7 @@
       Relancer {{ counts.error > 1 ? 'les ' + counts.error + ' juridictions' : 'la juridiction' }} en erreur
     </button>
     }
-    <button class="primary" (click)="onReset(fileInput)">Nouvel import</button>
+    <button class="primary" (click)="onReset()">Nouvel import</button>
     }
   </div>
   }

@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, inject, input } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import {
   AutocompleteComponent,
   AutocompleteOption,
@@ -7,6 +7,8 @@ import { ActivityIssueInterface } from '../../../interfaces/activity';
 import { ImportService } from '../../../services/import/import.service';
 import { getMonthAndYear } from '../../../utils/dates';
 import { exportFileToString } from '../../../utils/file';
+import { formatSize } from '../../../utils/format';
+import { FileCardComponent } from '../../../components/file-card/file-card.component';
 
 type Step = 'form' | 'checking' | 'clean' | 'issues' | 'importing' | 'done';
 
@@ -17,17 +19,16 @@ type Step = 'form' | 'checking' | 'clean' | 'issues' | 'importing' | 'done';
 @Component({
   selector: 'aj-import-activities-list',
   standalone: true,
-  imports: [AutocompleteComponent],
+  imports: [AutocompleteComponent, FileCardComponent],
   templateUrl: './import-activities-list.component.html',
   styleUrls: ['./import-activities-list.component.scss'],
 })
 export class ImportActivitiesListComponent {
   importService = inject(ImportService);
 
-  @ViewChild('fileInput') fileInput: ElementRef<HTMLInputElement> | null = null;
-
   /** Sauvegardes (juridictions) proposées */
   readonly backups = input<AutocompleteOption[]>([]);
+  readonly formatSize = formatSize;
 
   step: Step = 'form';
   backupId: number | null = null;
@@ -53,15 +54,9 @@ export class ImportActivitiesListComponent {
     this.resetCheck();
   }
 
-  onFileChange(input: HTMLInputElement) {
-    this.file = input.files?.[0] || null;
+  onFileChange(file: File) {
+    this.file = file;
     this.resetCheck();
-  }
-
-  formatSize(bytes: number) {
-    if (bytes < 1024) return `${bytes} o`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
   }
 
   /**
@@ -149,6 +144,5 @@ export class ImportActivitiesListComponent {
     this.dataIssues = [];
     this.backupId = null;
     this.file = null;
-    if (this.fileInput) this.fileInput.nativeElement.value = '';
   }
 }
